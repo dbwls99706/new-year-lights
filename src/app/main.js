@@ -164,15 +164,16 @@ async function tour() {
   if (touring) return;
   touring = true;
   try {
-    const text = () => typed() || t('defaultWish');
+    const text = () => typed() || t('defaultWish'), pads = lastAct()?.id === 'pads'; // straight up into the wish, from the water
+    const tourOrder = pads ? ['wish', 'animal', 'sun', 'year'] : ['animal', 'sun', 'year', 'wish'];
     for (let k = 0; ride.on && mode === 'live'; k++) {
       await landed();
-      for (let i = 0; i < (lastAct()?.id === 'sun' ? 80 : 34) && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
+      for (let i = 0; i < (pads && k === 0 ? 7 : lastAct()?.id === 'sun' ? 80 : 34) && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
       if (!ride.on || mode !== 'live') break;
       const steps = await stepsFor(greeted(), text());
       if (!steps) break;
-      const order = ['animal', 'sun', 'year', 'wish'].map((id) => steps.find((s) => s.id === id)).filter(Boolean), step = order[k % order.length];
-      tourHour = HOURS[step.id];
+      const order = tourOrder.map((id) => steps.find((s) => s.id === id)).filter(Boolean), step = order[k % order.length];
+      tourHour = pads && k === 0 ? REST_HOUR : HOURS[step.id];
       const next = step.id === 'sun' ? { ...step, motion: null, frame: { tall: 0.4 } } : step;
       fly({ key: `tour/${k}/${step.id}/${bucket()}`, step: async () => next });
       await wait(60); while (pumping && ride.on) await wait(40);
@@ -739,7 +740,10 @@ async function main() {
   requestAnimationFrame((ms) => { last = ms; tick(ms); });
   await Promise.race([document.fonts.load('600 64px "Pretendard Variable"', '0123456789:D-'), wait(1500)]).catch(() => {});
   if (gift) await raise(outdoor(firstFleet)); else rest();
-  if (query.has('ride') && !gift) { await wait(1400); await landed(); board(); }
+  if (query.has('ride') && !gift) { // already seated when the fleet lifts off the water
+    while (!fleetN) await wait(20);
+    board(); if (ride.on) { ride.k = 1; pace = ABOARD.live; }
+  }
   // Build the formations that never change while people are still typing.
   while (!fleetN) await wait(50);
   const steps = await stepsFor(greeted(), String(greeted()), {});
