@@ -104,6 +104,29 @@ export class Sound {
     s.connect(f).connect(g); g.connect(this.master); g.connect(this.hall); s.start(t, Math.random() * 2); s.stop(t + 1.4);
   }
 
+  /** Two airframes meeting: a dry crack and a little metal. At most twenty a second. */
+  crack(force = 1) {
+    if (!this.on || !this.ctx || this.ctx.currentTime < (this.nextCrack || 0)) return;
+    const c = this.ctx, t = c.currentTime + 0.005, loud = 0.05 + 0.1 * Math.min(1, force / 14) * (0.6 + 0.4 * Math.random());
+    this.nextCrack = t + 0.03 + Math.random() * 0.04;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.value = 1500 + Math.random() * 1700;
+    g.gain.setValueAtTime(loud * 1.6, t); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.09);
+    s.connect(f).connect(g); g.connect(this.master); g.connect(this.hall); s.start(t, Math.random() * 3); s.stop(t + 0.1);
+    const o = c.createOscillator(), h = c.createGain(), top = 700 + Math.random() * 900;
+    o.type = 'triangle'; o.frequency.setValueAtTime(top, t); o.frequency.exponentialRampToValueAtTime(top * 0.3, t + 0.12);
+    h.gain.setValueAtTime(loud * 0.5, t); h.gain.exponentialRampToValueAtTime(0.0006, t + 0.13); o.connect(h).connect(this.master); o.start(t); o.stop(t + 0.14);
+  }
+
+  splash() {
+    if (!this.on || !this.ctx || this.ctx.currentTime < (this.nextSplash || 0)) return;
+    const c = this.ctx, t = c.currentTime + 0.005, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    this.nextSplash = t + 0.05 + Math.random() * 0.07;
+    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(900 + Math.random() * 500, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.3);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07 + Math.random() * 0.05, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.36);
+    s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * 3); s.stop(t + 0.4);
+  }
+
   /** Called every frame with how hard the swarm is working, 0 to 1. */
   update(effort, music) {
     if (!this.on || !this.ctx) return;

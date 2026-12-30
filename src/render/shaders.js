@@ -134,12 +134,13 @@ export const DRONE_VS = `${HEAD}${LENS}
 layout(location=0) in vec3 aFrom;  layout(location=1) in vec3 aTo;
 layout(location=2) in vec3 aColA;  layout(location=3) in vec3 aColB;
 layout(location=4) in vec3 aNorA;  layout(location=5) in vec3 aNorB;
-layout(location=6) in float aFlag; layout(location=7) in vec3 aGoal;
+layout(location=6) in vec4 aFall; layout(location=7) in vec3 aGoal;
+layout(location=8) in vec4 aDrop;
 uniform vec4 uMove;      // angle and lift now, angle and lift a moment ago
 uniform vec4 uBeta;      // progress now, progress a moment ago, holding?, fade
 uniform vec3 uSweep;     // centre, width, strength of the light sweep
 uniform vec2 uRes; uniform float uPx; uniform float uDawn; uniform float uTime; uniform float uDim;
-uniform float uAlarm; uniform float uBig;
+uniform float uBig;
 uniform vec2 uTurn;      // redirected flight: how far the path has bent, now and a moment ago
 uniform vec2 uStar;      // the drone that has just joined, and how brightly it burns
 uniform float uFlip;     // -1 draws the swarm as the water sees it
@@ -153,6 +154,11 @@ float facing(vec3 n, vec3 p, float a) {
 }
 void main() {
   vec3 now = place(uBeta.x, uMove.x, uMove.y, max(uTurn.x, 0.)), was = place(uBeta.y, uMove.z, uMove.w, max(uTurn.y, 0.));
+  // aFall: where a crashed drone is, and 1 + how brightly it burns; 0 for everyone still flying.
+  // aDrop: how far it fell during the exposure, and how much of its light is fire.
+  bool fallen = aFall.w > .5;
+  if (fallen) { now = aFall.xyz; was = now - aDrop.xyz; }
+  float flash = fallen ? clamp((aFall.w - 2.5) * .6, 0., 1.) : 0.;
   vec3 flip = vec3(1., 1., uFlip);
   vec4 a = project(now * flip - uEye), b = project(was * flip - uEye);
   if (a.w < .3 || b.w < .1) { gl_Position = vec4(2., 2., 0., 1.); return; }
@@ -165,7 +171,7 @@ void main() {
   vec2 dir = (sa - sb) * (1. + 6. * star); float L = length(dir);
   dir = L > .01 ? dir / L : vec2(1, 0);
   L = min(L, w * mix(4., 60., star)) * smoothstep(5., 40., a.w); sb = sa - dir * L; // nothing smears beside the camera
-  w *= 1. + 1.5 * star;
+  w *= 1. + 1.5 * star + .7 * flash;
   float R = w * 3.4;
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 nrm = vec2(-dir.y, dir.x);
@@ -187,10 +193,8 @@ void main() {
   float gain = clamp(w * w / (uPx * uPx * uBig * uBig * 2.6), .55, 1.35);
   col = mix(col, vec3(1., .9, .72), min(star, 1.)); streak = mix(streak, 1., star);
   vC = col * uDim * uBeta.w * glint * streak * gain * mix(3.6, 3.0, uDawn) * (1. + 5. * star) * smoothstep(1., 2., length(now * flip - uEye));
-  // aFlag is the progress at which this drone first hits another one.
-  float since = uBeta.x - aFlag;
-  vHit = uAlarm * step(0., since) * mix(.3, 1., exp(-since * 22.));
-  vC = mix(vC, vec3(9., .15, .05), vHit);
+  if (fallen) vC = mix(vC, mix(vec3(4.2, .42, .07), vec3(7., 3.9, 1.7), flash) * gain * uBeta.w, max(aDrop.w, flash)) * (aFall.w - 1.);
+  vHit = flash;
 }`;
 
 export const DRONE_FS = `${HEAD}
@@ -262,6 +266,33 @@ void main() {
   gl_PointSize = min(max(s, 1.4) * 3., 24.);
   float wink = .55 + .45 * sin(uTime * (.4 + h(i + 9.) * 1.3) + i);
   vC = mix(mix(vec3(.72, .84, 1.), vec3(1., .82, .6), h(i + 2.)) * wink * 1.5, vec3(1., .58, .24) * 4., lamp) * min(1., s / 1.4 + .25);
+}`;
+
+// ------------------------------------------ sparks, embers and spray of a crash
+
+export const DEBRIS_VS = `${HEAD}${LENS}
+layout(location=0) in vec4 aStart; layout(location=1) in vec4 aSpeed; layout(location=2) in float aKind; // born, life; 0 spark, 1 ember, 2 water
+uniform float uClock; uniform vec2 uRes; uniform float uPx; uniform float uFlip; uniform float uDawn;
+out vec2 vP; out float vL; out vec3 vC;
+vec3 at(float t) {
+  float k = aKind < .5 ? 2.2 : aKind < 1.5 ? 1.6 : .3, g = aKind < .5 ? 6. : aKind < 1.5 ? -.8 : 9.81;
+  return aStart.xyz + aSpeed.xyz * (1. - exp(-k * t)) / k - vec3(0., 0., .5 * g * t * t);
+}
+void main() {
+  float t = uClock - aStart.w, f = 1. - t / aSpeed.w;
+  vec3 p = at(max(t, 0.)), p0 = at(max(t - (aKind < .5 ? .07 : .03), 0.)), flip = vec3(1., 1., uFlip);
+  vec4 a = project(p * flip - uEye), b = project(p0 * flip - uEye);
+  if (t < 0. || f <= 0. || p.z < 0. || a.w < .4 || b.w < .4) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  vec2 sa = a.xy / a.w * .5 * uRes, sb = b.xy / b.w * .5 * uRes, dir = sa - sb; float L = length(dir);
+  dir = L > .01 ? dir / L : vec2(1, 0);
+  float w = max(uPx * .8, .5 * uRes.y * (aKind > 1.5 ? .018 : aKind > .5 ? .009 : .012) / (a.w * uLens.x)), R = w * 3.;
+  L = min(L, w * (aKind > .5 ? 4. : 14.)); sb = sa - dir * L;
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)), n = vec2(-dir.y, dir.x);
+  vec2 s = mix(sb - dir * R, sa + dir * R, q.x) + n * R * (q.y * 2. - 1.);
+  vP = vec2(mix(-R, L + R, q.x), R * (q.y * 2. - 1.)) / w; vL = L / w;
+  gl_Position = vec4(s / (.5 * uRes), layer(a.w - .1), 1.);
+  vec3 hot = mix(vec3(1., .2, .04), aKind > .5 ? vec3(1., .42, .12) : vec3(1., .82, .5), f * f);
+  vC = aKind > 1.5 ? vec3(.34, .4, .52) * f * mix(.5, 1.4, uDawn) : hot * (aKind < .5 ? 4.6 : 1.5) * f * f;
 }`;
 
 // --------------------------------------------------------------- fireworks

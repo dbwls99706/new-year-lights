@@ -80,7 +80,7 @@ One thing I did not expect: the proof only needs *pairwise* optimality, not the 
 
 Measured in Chromium on a 2-core cloud machine. The exact solver is the reference in `test/exact-solver.js`, checked against brute force.
 
-The page does not just trust the theorem. For each straight flight it solves the closest approach of all 2,053,351 pairs in closed form. You can also press "Fly it without a plan" to hand out destinations at random and count the wreckage, usually around 1,300 drones.
+The page does not just trust the theorem. For each straight flight it solves the closest approach of all 2,053,351 pairs in closed form. You can also press "Fly it without a plan" to hand out destinations at random. Drones that touch fall out of the sky, and hit others on the way down. Usually about 1,200 end up in the sea, a third of them struck by one that was already falling. The planned flights go through the same crash test in `test/crash.test.js`, and nobody gets a scratch.
 
 ### Changing course mid-air
 

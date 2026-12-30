@@ -23,7 +23,7 @@ export class Renderer {
     this.shoreKey = '';
     this.prog = {
       sky: this.program(G.QUAD_VS, G.SKY_FS), star: this.program(G.STAR_VS, G.STAR_FS),
-      drone: this.program(G.DRONE_VS, G.DRONE_FS), spark: this.program(G.SPARK_VS, G.SPARK_FS),
+      drone: this.program(G.DRONE_VS, G.DRONE_FS), spark: this.program(G.SPARK_VS, G.SPARK_FS), debris: this.program(G.DEBRIS_VS, G.SPARK_FS),
       body: this.program(G.BODY_VS, G.BODY_FS), crowd: this.program(G.CROWD_VS, G.STAR_FS),
       sea: this.program(G.QUAD_VS, G.SEA_FS), down: this.program(G.QUAD_VS, G.DOWN_FS),
       up: this.program(G.QUAD_VS, G.UP_FS), final: this.program(G.QUAD_VS, G.FINAL_FS),
@@ -32,7 +32,7 @@ export class Renderer {
     this.initStars();
     this.droneVao = gl.createVertexArray();
     gl.bindVertexArray(this.droneVao);
-    this.buffers = [3, 3, 3, 3, 3, 3, 1, 3].map((size, i) => {
+    this.buffers = [3, 3, 3, 3, 3, 3, 4, 3, 4].map((size, i) => {
       const b = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.enableVertexAttribArray(i);
@@ -41,6 +41,7 @@ export class Renderer {
       return b;
     });
     this.initBodies();
+    this.initDebris();
     gl.bindVertexArray(null);
     this.count = 0;
     this.bound = {};
@@ -76,6 +77,15 @@ export class Renderer {
     this.bodyBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuffer);
     [[3, 0], [3, 3], [4, 6]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i + 3); gl.vertexAttribPointer(i + 3, size, gl.FLOAT, false, 10 * F, at * F); gl.vertexAttribDivisor(i + 3, 1); });
+  }
+
+  initDebris() {
+    const gl = this.gl;
+    this.debrisVao = gl.createVertexArray(); this.debris = null;
+    gl.bindVertexArray(this.debrisVao);
+    this.debrisBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.debrisBuffer);
+    [[4, 0], [4, 4], [1, 8]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 36, at * 4); gl.vertexAttribDivisor(i, 1); });
   }
 
   initStars() {
@@ -176,12 +186,13 @@ export class Renderer {
     return { tex, fbo, w, h };
   }
 
-  /** Uploads per-drone data. Arrays already bound are skipped. */
-  bind({ from, to, goal, colA, colB, norA, norB, flags }) {
+  /** Uploads per-drone data. Arrays already bound are skipped, except the fallen: they move every frame. */
+  bind({ from, to, goal, colA, colB, norA, norB, wreck }) {
     const n = to.length / 3, gl = this.gl, zero = this.zero?.length === n * 3 ? this.zero : (this.zero = new Float32Array(n * 3));
-    const list = [from || to, to, colA || colB, colB, norA || zero, norB || zero, flags || (this.none?.length === n ? this.none : (this.none = new Float32Array(n))), goal || to];
+    const none = this.none?.length === n * 4 ? this.none : (this.none = new Float32Array(n * 4));
+    const list = [from || to, to, colA || colB, colB, norA || zero, norB || zero, wreck?.fall || none, goal || to, wreck?.drop || none];
     list.forEach((a, i) => {
-      if (this.bound[i] === a) return;
+      if (this.bound[i] === a && a !== wreck?.fall && a !== wreck?.drop) return;
       this.bound[i] = a;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[i]);
       gl.bufferData(gl.ARRAY_BUFFER, a, gl.DYNAMIC_DRAW);
@@ -213,6 +224,16 @@ export class Renderer {
       gl.bindVertexArray(this.droneVao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
     }
+    const d = s.debris;
+    if (d && d.clock < d.until) {
+      gl.bindVertexArray(this.debrisVao);
+      if (d.fresh || this.debris !== d.data) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.debrisBuffer); gl.bufferData(gl.ARRAY_BUFFER, d.data, gl.DYNAMIC_DRAW);
+        this.debris = d.data; d.fresh = false;
+      }
+      this.use(this.prog.debris, { uFlip: flip, uClock: d.clock });
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.max);
+    }
     if (s.sparks?.length) {
       gl.bindVertexArray(this.empty);
       for (const b of s.sparks) {
@@ -240,7 +261,7 @@ export class Renderer {
       uWater: [aloft ? 1 : 0, calmWater * calmWater, c.coast, c.waves], uGlow: s.glow ?? 1,
       uSun: sun, uMoon: moon, uSky: skyMatrix(s.hour),
       uTime: s.time % 1000, uRes: [w, h], uPx: Math.max(1, h / 900), uDawn: dawn, uFade: (1 - step(-14, -3.5, alt)) * 0.98 + 0.02,
-      uMove: s.move || [0, 0, 0, 0], uBeta: s.beta || [1, 1, 1, 1], uSweep: s.sweep || [1e6, 1, 0], uDim: s.dim ?? 1, uAlarm: s.alarm || 0, uBig: s.big || 1, uTurn: s.turn || [-1, -1], uStar: s.star || [-1, 0],
+      uMove: s.move || [0, 0, 0, 0], uBeta: s.beta || [1, 1, 1, 1], uSweep: s.sweep || [1e6, 1, 0], uDim: s.dim ?? 1, uBig: s.big || 1, uTurn: s.turn || [-1, -1], uStar: s.star || [-1, 0],
       uMip: Math.max(0, Math.log2(h / 2 / 300)) + 1, uExposure: 1.12 - 0.3 * dawn,
       uShoreBox: [this.shoreHeight, 0.62 * step(0, 0.3, c.away), c.away < 0.3 ? 1 : 0, step(-6, 2, alt)],
     };

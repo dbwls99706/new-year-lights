@@ -1,6 +1,7 @@
 // The seat on board: a camera that leaves the shore, catches one drone and
 // stays with it while everyone else flies past.
 import { positionsAt } from '../planner/show.js';
+import { FALLING, FLYING } from './crash.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -86,6 +87,10 @@ export class Ride {
     const wide = smooth(18, 110, this.reach);
     this.focus = [this.focus[0] + this.crowd[0] * wide, this.focus[1] + this.crowd[1] * wide, this.focus[2] + (this.above - this.reach * 0.07) * wide];
 
+    // A knock is felt in the seat, briefly.
+    const wreck = show.wreck, shaken = !this.calm && wreck?.state[i] === FALLING ? Math.exp(-(t - wreck.hitAt[i]) * 2.2) : 0;
+    if (shaken > 0.01) this.focus = this.focus.map((v, k) => v + 0.13 * shaken * Math.sin(t * (31 + k * 7) + k * 2));
+
     const e = smoother(this.k), ca = Math.cos(this.angle), sa = Math.sin(this.angle), cr = Math.cos(this.rise), sr = Math.sin(this.rise);
     const seat = [this.focus[0] + sa * cr * this.reach, this.focus[1] - ca * cr * this.reach, Math.max(1.2, this.focus[2] + sr * this.reach)];
     const from = [shore.sway, -shore.distance, 7];
@@ -102,7 +107,7 @@ export class Ride {
       away: this.k, coast: this.coast, waves: this.coast,
     };
     this.measure(dt, i, pace, h);
-    this.dress(eye, colours, h);
+    this.dress(eye, colours, h, wreck, t);
     return cam;
   }
 
@@ -115,7 +120,7 @@ export class Ride {
   }
 
   /** The airframes worth drawing: those near the eye. */
-  dress(eye, colours, h) {
+  dress(eye, colours, h, wreck, t) {
     const p = this.now, list = [];
     for (let j = 0; j < p.length; j += 3) {
       const d = (p[j] - eye[0]) ** 2 + (p[j + 1] - eye[1]) ** 2 + (p[j + 2] - eye[2]) ** 2;
@@ -131,6 +136,9 @@ export class Ride {
         o[a + 6 + c] = Math.pow(Math.max(0, from[j + c] + (to[j + c] - from[j + c]) * k), 1.85) * dim * 3.2;
       }
       o[a + 5] += 9.81; o[a + 9] = i;
+      if (!wreck || wreck.state[i] === FLYING) return;
+      const up = wreck.up(i, t), [level, , ember] = wreck.glow(i, t), fire = [4.2, 0.42, 0.07];
+      for (let c = 0; c < 3; c++) { o[a + 3 + c] = up[c]; o[a + 6 + c] += (fire[c] - o[a + 6 + c]) * ember; o[a + 6 + c] *= Math.min(1.6, level); }
     });
     this.bodies.count = list.length;
   }

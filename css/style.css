@@ -102,7 +102,7 @@ main > #aboard { position: relative; pointer-events: none; }
 
 #verdict { font: 500 21px/1.3 var(--display); color: #ff8d76; }
 [data-mode="lab"] #verdict { color: var(--moon); }
-#verdict:empty, [data-mode="lab"] #meter, #fix, [data-mode="chaos"] #skip, [data-mode="chaos"] #climb, [data-mode="lab"] #climb { display: none; }
+#verdict:empty, [data-mode="lab"] #meter, #fix, #chain:empty, [data-mode="chaos"] #skip, [data-mode="chaos"][data-over] #climb, [data-mode="lab"] #climb { display: none; }
 [data-mode="chaos"][data-over] #fix { display: inline-block; }
 
 #compose, #done { position: relative; }

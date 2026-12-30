@@ -9,13 +9,14 @@ import { Sound } from './audio.js';
 import { Demo } from './demo.js';
 import { Lab, save } from './lab.js';
 import { Ride, projector } from './ride.js';
+import { AFLOAT, Crash, FLYING } from './crash.js';
 import { decodeWish, wishLink } from './share.js';
 import { lang, setFleet, setLang, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const query = new URLSearchParams(location.search);
-const LIVE_RATE = 4, SHOW_RATE = 3, REST_HOUR = -0.012;
+const LIVE_RATE = 4, SHOW_RATE = 3, CHAOS_RATE = 2.5, REST_HOUR = -0.012;
 const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 // ------------------------------------------------------------- the calendar
@@ -45,7 +46,7 @@ let wish = '', gift = null, notice = '';
 let hour = REST_HOUR, base = REST_HOUR, slip = 0, clockKeys = null, sparks = [], cues = [], sweepAt = -9, last = 0, now = 0, dim = 1;
 const star = { index: -1, level: 0, goal: 0 };
 
-function setMode(next) { mode = next; body.dataset.mode = next; delete body.dataset.over; $('verdict').textContent = ''; words(); }
+function setMode(next) { mode = next; body.dataset.mode = next; delete body.dataset.over; $('verdict').textContent = $('chain').textContent = ''; words(); }
 let toastTimer;
 function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2600); }
 const say = (text) => { if ($('live').textContent !== text) $('live').textContent = text; };
@@ -80,6 +81,7 @@ let pending = null, ticket = 0, lead = 0.3;
  */
 async function takeOver(ask, rate, commit) {
   const mine = ++ticket;
+  while (player.show.wreck && !player.show.wreck.settled) { player.show.wreck.hurry = true; await wait(40); if (mine !== ticket) return false; } // nobody takes off under falling drones
   for (let tries = 0; tries < 6; tries++) {
     const show = player.show, still = !player.flying && !player.frame().act.motion, at = still ? player.t : player.after(lead);
     const s = player.stateAt(at), began = performance.now();
@@ -106,7 +108,9 @@ function loadFlight(r, rate, prevAct, head = 0) {
   sweepAt = now + T / rate; clockKeys = null; cues = [];
 }
 const lastAct = () => player.show?.acts.at(-1) || null;
-const landed = async () => { while (player.show && (pending || player.flying)) await wait(30); };
+const landed = async () => { while (player.show && (pending || player.flying || (player.show.wreck && !player.show.wreck.settled))) await wait(30); };
+/** Where everyone is, once landed: in formation, or on the water. */
+const parked = () => (player.show.wreck ? player.stateAt(player.t).pos : lastAct().end);
 
 // --------------------------------------------- live flying: write as you type
 
@@ -185,11 +189,13 @@ function board(i = -1) {
   if (!player.show || counting || joining || !['live', 'show', 'chaos'].includes(mode)) return;
   const n = player.show.fleet.n;
   if (n < 200) return;
-  const pos = ride.read(player.show, Math.min(player.t, player.show.duration));
+  const pos = ride.read(player.show, Math.min(player.t, player.show.duration)), fit = (j) => !player.show.wreck || player.show.wreck.state[j] === FLYING;
+  if (i >= 0 && !fit(i)) return;
   if (i < 0) { // someone with neighbours on every side, a little above the middle
     const b = bounds(pos), goal = [(b[0] + b[1]) / 2 + (Math.random() - 0.5) * (b[1] - b[0]) * 0.7, (b[2] + b[3]) / 2, b[4] + (b[5] - b[4]) * (0.45 + 0.3 * Math.random())];
     let best = Infinity;
-    for (let j = 0; j < n; j++) { const d = (pos[j * 3] - goal[0]) ** 2 + (pos[j * 3 + 1] - goal[1]) ** 2 + (pos[j * 3 + 2] - goal[2]) ** 2; if (j !== ride.index && d < best) { best = d; i = j; } }
+    for (let j = 0; j < n; j++) { const d = (pos[j * 3] - goal[0]) ** 2 + (pos[j * 3 + 1] - goal[1]) ** 2 + (pos[j * 3 + 2] - goal[2]) ** 2; if (j !== ride.index && d < best && fit(j)) { best = d; i = j; } }
+    if (i < 0) { alight(); return; }
   }
   const first = !ride.on;
   if (first) { tourHour = REST_HOUR; settled = false; before = null; slow = frames = 0; }
@@ -264,7 +270,7 @@ async function countIn() {
     for (const k of marks) {
       if (k > 10 && typed()) continue; // someone is writing: leave the sky to them a little longer
       const secs = k >= 10 ? 1.7 : 0.74;
-      if (!next) { await until(k * 1000 + secs * 1000 + 900); want = null; ticket++; pending = null; await landed(); next = ask(await mask(String(k)), { pos: lastAct().end }); }
+      if (!next) { await until(k * 1000 + secs * 1000 + 900); want = null; ticket++; pending = null; await landed(); next = ask(await mask(String(k)), { pos: parked() }); }
       const r = await next;
       await until(k * 1000 + secs * 1000);
       if (!live()) return;
@@ -419,20 +425,29 @@ function chaos() {
   $('why').close(); setMode('chaos');
   const text = typed() || t('defaultWish');
   fly({
-    key: `chaos/${clockNow()}`, random: true, rate: 4,
+    key: `chaos/${clockNow()}`, random: true, rate: CHAOS_RATE,
     step: async () => ({ ...ANIMALS[2027], motion: { from: 0.42, turn: -1.2 } }),
-    onFly: async (r) => {
-      const hits = Float32Array.from(r.flight.hits).sort(), own = player.show;
-      while (player.show === own && mode === 'chaos') {
-        const over = !player.flying, b = over ? 1 : player.frame().b;
-        let n = 0; while (n < hits.length && hits[n] <= b) n++;
-        $('verdict').textContent = t('hits', { n });
-        if (over) { body.dataset.over = ''; say($('verdict').textContent); break; }
-        await wait(60);
-      }
-    },
+    onFly: () => { player.show.wreck = new Crash(player.show, { t: player.t, calm }); },
   });
   $('fix').onclick = () => { if (!typed()) $('wish').value = text; setMode('live'); rest(); };
+}
+
+/** Sees to whatever has just hit something: noises, the tally, and whoever was on board. */
+let sunk = 0;
+function aftermath(dt, w) {
+  w.advance(player.t);
+  for (const h of w.hits) sound.crack(h.force);
+  if (w.splashes.length) sound.splash();
+  w.hits.length = w.splashes.length = 0;
+  if (mode === 'chaos') {
+    put($('verdict'), t('hits', { n: w.down }));
+    if (w.over) { put($('chain'), t('chain', { n: w.chained })); if (!('over' in body.dataset)) { body.dataset.over = ''; say(`${$('verdict').textContent}. ${$('chain').textContent}`); } }
+  }
+  if (!ride.on) { sunk = 0; return; }
+  const state = w.state[ride.index];
+  if (state !== FLYING) { put($('seat'), t('fell')); say(t('fell')); }
+  sunk = state === AFLOAT ? sunk + dt : 0;
+  if (sunk > 1.9) { sunk = 0; board(); } // fished out, and up to one that still flies
 }
 
 function previewLab(text, n) {
@@ -475,6 +490,7 @@ function advance(dt) {
   if (player.show) {
     pace += ((ride.on ? ABOARD[mode] ?? 1 : 1) - pace) * (1 - Math.exp(-dt * 1.6));
     player.t = player.after(dt * pace);
+    if (player.show.wreck) aftermath(dt, player.show.wreck);
     if (pending && player.show !== pending.show) pending = null;
     if (pending && player.t >= pending.at) { const p = pending; pending = null; p.go((player.t - p.at) / player.rate); }
   }
@@ -508,7 +524,8 @@ function draw(dt = 0) {
   const s = { hour, time: now, distance: player.pads, sway: 0 };
   let effort = 0;
   if (player.show) {
-    const f = player.frame(), v = renderer.view, D = f.distance, half = v.t * v.aspect * D;
+    const f = player.frame(), v = renderer.view, D = f.distance, half = v.t * v.aspect * D, w = player.show.wreck;
+    if (w) { w.fill(player.t, 0.024 * player.rate * pace); s.debris = Object.assign(w.debris, { clock: player.t }); }
     renderer.bind(f.data);
     const n = f.data.to.length / 3, x = (now - sweepAt) / 1.7;
     const dawn = Math.min(1, Math.max(0, (hour - SUNRISE - 0.02) / 0.17));
@@ -521,10 +538,9 @@ function draw(dt = 0) {
       star: [star.index, star.level > 0.01 ? star.level : 0],
       sway: calm ? 0 : Math.sin(now * 0.13) * D * 0.028,
       sweep: x > 0 && x < 1 && !f.flight ? [(x * 2.6 - 1.3) * half, half * 0.17, calm ? 0 : 1] : [0, 1, 0],
-      alarm: f.data.flags ? 1 : 0,
       sparks: sparks.filter((b) => now >= b.born).map((b) => ({ ...b, age: now - b.born })),
     });
-    if (f.flight) effort = Math.min(1, (4 * f.u * (1 - f.u)) ** 1.5);
+    if (f.flight) effort = Math.min(1, (4 * f.u * (1 - f.u)) ** 1.5) * (w ? 1 - w.down / w.n : 1);
     aboard(dt, s, f, v);
     if (mode === 'show') {
       meter(player.closest(f), f.flight?.guaranteed ?? player.show.fleet.spacing / Math.SQRT2);

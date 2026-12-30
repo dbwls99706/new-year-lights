@@ -58,14 +58,12 @@ export function nearestPair(p, n, reach, kz = 1) {
 
 /**
  * Checks every pair of drones over a whole transition a[i] -> b[i].
- * Returns the exact closest approach plus a sampled min-separation curve.
- * `hits`, if given, receives the progress at which each drone first gets closer
- * than `collideAt` to another one (2 = never).
+ * Returns the exact closest approach plus a sampled min-separation curve, and
+ * how many pairs come closer than `collideAt`.
  */
-export function certify(a, b, n, { kz = 1, spacing = 1, samples = 48, collideAt = 0, hits = null } = {}) {
+export function certify(a, b, n, { kz = 1, spacing = 1, samples = 48, collideAt = 0 } = {}) {
   let min = Infinity, pairI = 0, pairJ = 0, minDot = Infinity, travel = 0, collisions = 0;
   const near = [];
-  if (hits) hits.fill(2);
   const nearSq = (spacing * 1.6) ** 2;
   const hitSq = collideAt * collideAt;
   for (let i = 0; i < n; i++) {
@@ -81,15 +79,7 @@ export function certify(a, b, n, { kz = 1, spacing = 1, samples = 48, collideAt 
       if (dot < minDot) minDot = dot;
       const c = closestSq(px, py, pz, qx, qy, qz);
       if (c < min) { min = c; pairI = i; pairJ = j; }
-      if (c < hitSq) {
-        collisions++;
-        if (hits) { // progress at which this pair is closest
-          const ex = qx - px, ey = qy - py, ez = qz - pz, ee = ex * ex + ey * ey + ez * ez || 1;
-          const s = Math.min(1, Math.max(0, -(px * ex + py * ey + pz * ez) / ee));
-          if (s < hits[i]) hits[i] = s;
-          if (s < hits[j]) hits[j] = s;
-        }
-      }
+      if (c < hitSq) collisions++;
       if (c < nearSq && near.length < 60000) near.push(i, j);
     }
   }

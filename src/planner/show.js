@@ -117,10 +117,9 @@ export function planStep(from, step, fleet, view, { random = false } = {}) {
   const act = cast(step, made, goal, fleet);
   if (!from) return { act, flight: null };
   // Airframes 0.5 m across, on drones 1.5 m apart, touch at a third of the spacing.
-  const hits = random ? new Float32Array(n) : null;
-  const proof = certify(from, act.begin, n, { kz, spacing, collideAt: spacing / 3, hits });
+  const proof = certify(from, act.begin, n, { kz, spacing, collideAt: spacing / 3 });
   const time = duration(proof.travel, vmax, amax);
-  return { act, flight: { ...proof, hits, duration: time, vmax: (35 / 16) * proof.travel / time } };
+  return { act, flight: { ...proof, duration: time, vmax: (35 / 16) * proof.travel / time } };
 }
 
 // ---------------------------------------------------- changing course mid-air
@@ -203,8 +202,13 @@ export function planShow(steps, fleet, view, state = null, onStep) {
   };
 }
 
-/** Position of every drone at show time t, for exports and tests. */
+/** Position of every drone at show time t: where the plan puts it, unless it has crashed. */
 export function positionsAt(show, t, out = new Float32Array(show.fleet.n * 3)) {
+  follow(show, t, out);
+  return show.wreck ? show.wreck.place(out, t) : out;
+}
+
+function follow(show, t, out) {
   const time = Math.min(Math.max(t, 0), show.duration);
   const seg = show.segments.find((s) => time <= s.t1) || show.segments.at(-1);
   const act = show.acts[seg.act], span = seg.t1 - seg.t0;

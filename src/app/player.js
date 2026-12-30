@@ -69,6 +69,8 @@ export class Player {
       const a = (act.motion.from || 0) + (act.motion.turn || 0) * beta((t - seg.t0) / Math.max(1e-6, seg.t1 - seg.t0)), c = Math.cos(a), s = Math.sin(a);
       nor = nor.map((v, i) => (i % 3 === 0 ? c * v - s * act.nor[i + 1] : i % 3 === 1 ? s * act.nor[i - 1] + c * v : v));
     }
+    // Drones on the water have gone dark; they light up again as they take off.
+    if (show.wreck) col = col.map((v, i) => (show.wreck.state[(i / 3) | 0] ? v * 0.05 : v));
     return { pos, vel, coast: Math.max(0.05, Math.min(0.42, room)), act: { col, norEnd: nor, end: pos } };
   }
 
@@ -93,13 +95,13 @@ export class Player {
         const [c, s] = driftAt(t - seg.t0, f), [c0, s0] = driftAt(t - seg.t0 - back, f);
         return { ...out, b: s, data: { from, to: f.coast, goal: act.begin, ...colours }, beta: [c, c0, 0, 1], turn: [s, s0] };
       }
-      return { ...out, b, data: { from, to: act.begin, ...colours, flags: f.hits }, beta: [b, b0, 0, 1] };
+      return { ...out, b, data: { from, to: act.begin, ...colours, wreck: show.wreck }, beta: [b, b0, 0, 1] };
     }
     this.lens = act.lens;
     const m = act.motion || {}, at = (x) => (m.from || 0) + (m.turn || 0) * x;
     return {
       seg, act, u, b,
-      data: { from: act.pos, to: act.pos, colA: act.col, colB: act.col, norA: act.nor, norB: act.nor, flags: show.flights[seg.act]?.hits },
+      data: { from: act.pos, to: act.pos, colA: act.col, colB: act.col, norA: act.nor, norB: act.nor, wreck: show.wreck },
       distance: this.lens, beta: [1, 1, 1, 1], move: [at(b), (m.rise || 0) * b, at(b0), (m.rise || 0) * b0], dim: 1, flight: null,
     };
   }
