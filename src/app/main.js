@@ -486,10 +486,11 @@ function tick(ms) {
   slow += dt;
   if (++frames < 45) return;
   const avg = slow / frames; slow = frames = 0;
-  if (before && avg > before.avg * 0.93) { renderer.quality = before.quality; settled = true; return; } // not the GPU's fault
   if (avg < 0.026) { before = null; return; }
+  // Displays round frames up to 17, 33, 50 ms, so one step down may not show. If
+  // two change nothing, it is not the GPU's fault: put the pixels back.
+  if (before && avg > before.avg * 0.93) { if (++before.steps > 1) { renderer.quality = before.quality; settled = true; return; } } else before = { avg, quality: renderer.quality, steps: 0 };
   if (renderer.quality <= 0.45) { settled = true; return; }
-  before = { avg, quality: renderer.quality };
   renderer.quality = Math.max(0.45, renderer.quality * 0.8);
 }
 
