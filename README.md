@@ -4,6 +4,8 @@
 
 **2,027 drones write your wish across the New Year sky, and no two of them can collide.**
 
+**Open the sky: https://dbwls99706.github.io/2027-lights/**
+
 ![2026 turns into 2027, a red sheep, a wish, and the first sunrise](docs/show.webp)
 
 Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of 2026 to the first sunrise of 2027. Then send the sky to someone as a link: it opens with 2,027 drones on their pads, waiting for them.
