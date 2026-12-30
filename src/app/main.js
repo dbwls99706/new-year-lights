@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { Sound } from './audio.js';
 import { Demo } from './demo.js';
 import { Lab, save } from './lab.js';
+import { Ride, projector } from './ride.js';
 import { decodeWish, wishLink } from './share.js';
 import { lang, setFleet, setLang, t } from './i18n.js';
 
@@ -33,7 +34,10 @@ let target = nextYear();
 const justBegun = () => clockNow() - yearStart(target - 1) < 31 * 864e5;
 const firstFleet = justBegun() ? target - 1 : target;
 
-const planner = new Planner(), player = new Player(), sound = new Sound();
+const planner = new Planner(), player = new Player(), sound = new Sound(), ride = new Ride({ calm });
+// Seen from inside, the same flight is slower: close to the speed of the real thing.
+const ABOARD = { live: 0.3, show: 0.42, chaos: 0.34 };
+let pace = 1, cam = null, hover = -1;
 let renderer, mode = 'boot';
 let wish = '', gift = null, notice = '';
 // The sky clock: `base` follows the plan, `slip` is a leftover that melts away, so
@@ -144,10 +148,59 @@ function countdown() {
 /** What should be in the sky while nobody is watching a show. */
 function rest() {
   if (joining || counting) return;
+  if (ride.on) { tour(); return; }
   if (yearStart(target) <= clockNow()) target = nextYear();
   if ((fleetN || firstFleet) === target - 1) { join(); return; }
   const own = typed(), text = own || countdown();
   fly({ key: `${text}/${bucket()}`, step: async () => { const m = await mask(text); return m && { id: 'text', shape: { kind: 'mask', mask: m, palette: own ? 'wish' : 'clock' } }; } });
+}
+
+// ---------------------------------------------------------- going on board
+
+/** Formations worth being inside of, one after another. */
+let touring = false, tourHour = REST_HOUR;
+const HOURS = { animal: 1.95, wish: 3.6, sun: 7.32, year: 0.05 }; // each has its own time of the night
+async function tour() {
+  if (touring) return;
+  touring = true;
+  try {
+    const text = () => typed() || t('defaultWish');
+    for (let k = 0; ride.on && mode === 'live'; k++) {
+      await landed();
+      for (let i = 0; i < 34 && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
+      if (!ride.on || mode !== 'live') break;
+      const steps = await stepsFor(greeted(), text());
+      if (!steps) break;
+      const order = ['animal', 'wish', 'sun', 'year'].map((id) => steps.find((s) => s.id === id)).filter(Boolean), step = order[k % order.length];
+      tourHour = HOURS[step.id];
+      const next = step.id === 'sun' ? { ...step, motion: null, frame: { tall: 0.4 } } : step;
+      fly({ key: `tour/${k}/${step.id}/${bucket()}`, step: async () => next });
+      await wait(60); while (pumping && ride.on) await wait(40);
+    }
+  } catch (e) { console.error(e); } finally { touring = false; }
+}
+
+function board(i = -1) {
+  if (!player.show || counting || joining || !['live', 'show', 'chaos'].includes(mode)) return;
+  const n = player.show.fleet.n;
+  if (n < 200) return;
+  const pos = ride.read(player.show, Math.min(player.t, player.show.duration));
+  if (i < 0) { // someone with neighbours on every side, a little above the middle
+    const b = bounds(pos), goal = [(b[0] + b[1]) / 2 + (Math.random() - 0.5) * (b[1] - b[0]) * 0.7, (b[2] + b[3]) / 2, b[4] + (b[5] - b[4]) * (0.45 + 0.3 * Math.random())];
+    let best = Infinity;
+    for (let j = 0; j < n; j++) { const d = (pos[j * 3] - goal[0]) ** 2 + (pos[j * 3 + 1] - goal[1]) ** 2 + (pos[j * 3 + 2] - goal[2]) ** 2; if (j !== ride.index && d < best) { best = d; i = j; } }
+  }
+  const first = !ride.on;
+  if (first) { tourHour = REST_HOUR; settled = false; before = null; slow = frames = 0; }
+  ride.board(i); body.dataset.ride = ''; hover = -1;
+  $('wish').blur(); sound.pluckNow(first ? 293.66 : 392, 0.16);
+  say(t('aboard', { n: i + 1 })); put($('seat'), t('aboard', { n: i + 1 }));
+  if (first && mode === 'live') tour();
+}
+function alight() {
+  if (!ride.on) return;
+  ride.leave(); delete body.dataset.ride;
+  if (mode === 'live') { flown = ''; rest(); }
 }
 
 // ------------------------------------------------------- one more every year
@@ -156,7 +209,7 @@ let joining = false;
 
 /** The new year has begun: its first drone rises from the sea and takes a place. */
 async function join() {
-  joining = true; want = null;
+  joining = true; alight(); want = null;
   const year = target - 1, live = () => mode === 'live';
   try {
     fly({ key: `year/${year}/${bucket()}`, fleet: outdoor(year), step: async () => ({ id: 'year', shape: { kind: 'mask', mask: await yearMask(year), palette: 'gold' } }) });
@@ -200,7 +253,7 @@ let counting = false;
 
 /** Counts in with the drones. Every number is complete on its own second. */
 async function countIn() {
-  counting = true;
+  counting = true; alight(); // midnight is best seen from the shore
   const due = yearStart(target), until = (ms) => wait(due - ms - clockNow()), live = () => mode === 'live';
   try {
     const marks = [50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].filter((k) => due - clockNow() > k * 1000 + 1900);
@@ -350,6 +403,7 @@ function volley(list) {
 }
 
 function finish() {
+  alight();
   if (alone) { alone = false; $('wish').value = ''; setMode('live'); rest(); return; }
   setMode('done');
   $('done').classList.toggle('reply', !!gift);
@@ -418,15 +472,16 @@ function tick(ms) {
 function advance(dt) {
   now += dt;
   if (player.show) {
-    player.t = player.after(dt);
+    pace += ((ride.on ? ABOARD[mode] ?? 1 : 1) - pace) * (1 - Math.exp(-dt * 1.6));
+    player.t = player.after(dt * pace);
     if (pending && player.show !== pending.show) pending = null;
     if (pending && player.t >= pending.at) { const p = pending; pending = null; p.go((player.t - p.at) / player.rate); }
   }
   while (cues.length && player.t >= cues[0].t) { const c = cues.shift(); if (player.t - c.t < 2 * player.rate) c.run(); }
 
   if (clockKeys) base = clockKeys(player.t);
-  else { slip += base - REST_HOUR; base = REST_HOUR; }
-  slip *= Math.exp(-dt * 1.9);
+  else { const rest = ride.on && mode === 'live' ? tourHour : REST_HOUR; slip += base - rest; base = rest; }
+  slip *= Math.exp(-dt * (ride.on && !clockKeys ? 0.3 : 1.9));
   hour = base + slip;
   star.level += (star.goal - star.level) * (1 - Math.exp(-dt * (star.goal ? 5 : 0.9)));
   if (mode === 'show' && player.done && !player.show.open && !leaving) finish();
@@ -469,6 +524,7 @@ function draw(dt = 0) {
       sparks: sparks.filter((b) => now >= b.born).map((b) => ({ ...b, age: now - b.born })),
     });
     if (f.flight) effort = Math.min(1, (4 * f.u * (1 - f.u)) ** 1.5);
+    aboard(dt, s, f, v);
     if (mode === 'show') {
       meter(player.closest(f), f.flight?.guaranteed ?? player.show.fleet.spacing / Math.SQRT2);
       const c = clockText(hour), id = f.act.id, skip = $('skip');
@@ -479,7 +535,33 @@ function draw(dt = 0) {
     }
   }
   renderer.render(s);
-  sound.update(effort, mode === 'show' || mode === 'done');
+  sound.update(ride.on ? Math.max(effort, 0.3 + Math.min(0.7, ride.stats.speed / 14)) : effort, mode === 'show' || mode === 'done');
+  tag();
+}
+
+/** Everything that changes when the eye is up there with them. */
+function aboard(dt, s, f, v) {
+  const show = player.show, time = Math.min(player.t, show.duration), rate = (f.seg.rate || player.rate) * pace;
+  const x = f.beta[2] > 0.5 ? 1 : Math.min(1, Math.max(0, ((f.turn ? f.turn[0] : f.beta[0]) - 0.12) / 0.76)), k = x * x * (3 - 2 * x);
+  const shore = { sway: s.sway, distance: s.distance, t: v.t, horizon: v.horizon, aspect: v.aspect };
+  cam = ride.active ? ride.update(dt, show, time, shore, rate, { from: f.data.colA || f.data.colB, to: f.data.colB, k, dim: s.dim }, !!f.flight) : null;
+  if (!cam) { cam = { eye: [s.sway, -s.distance, 7], yaw: 0, pitch: 0, t: v.t, shift: v.horizon }; return; }
+  const e = ride.k * ride.k;
+  Object.assign(s, { cam, bodies: ride.bodies, dim: s.dim * (1 - 0.45 * e), glow: 1 });
+  if (!ride.on) return;
+  put($('height'), `${ride.stats.height.toFixed(0)} m`); put($('pace'), `${ride.stats.speed.toFixed(1)} m/s`); put($('beside'), `${ride.stats.nearest.toFixed(2)} m`);
+}
+
+/** Names the drone under the pointer, as an invitation. */
+let tagged = -1;
+function tag() {
+  const el = $('tag');
+  if (hover < 0 || ride.active || mode !== 'live' || !ride.now) { if (tagged >= 0) { tagged = -1; el.classList.remove('on'); } return; }
+  const p = ride.read(player.show, Math.min(player.t, player.show.duration)), sky = $('sky');
+  const q = projector(cam, renderer.view.aspect, sky.clientWidth, sky.clientHeight)(p[hover * 3], p[hover * 3 + 1], p[hover * 3 + 2]);
+  if (!q) return;
+  el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
+  if (tagged !== hover) { tagged = hover; put(el.firstElementChild, t('boardThis', { n: hover + 1 })); el.classList.add('on'); }
 }
 
 let meterText = '';
@@ -585,7 +667,13 @@ function wire() {
   }
   $('chaos').addEventListener('click', chaos);
   chooseLang.after = () => { lab.labels(); lab.facts(); if (mode === 'live' && !typed()) { shown = countdown(); rest(); } };
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && (mode === 'lab' || mode === 'chaos') && !document.querySelector('dialog[open]')) home(); });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ride.on && !document.querySelector('dialog[open]')) { alight(); return; }
+    if (e.key === 'Escape' && (mode === 'lab' || mode === 'chaos') && !document.querySelector('dialog[open]')) home(); });
+
+  $('board').addEventListener('click', () => board()); $('climb').addEventListener('click', () => board());
+  $('hop').addEventListener('click', () => board()); $('alight').addEventListener('click', alight);
+  seatBelts($('sky'));
 
   let resizing;
   addEventListener('resize', () => {
@@ -598,6 +686,36 @@ function wire() {
   const vv = window.visualViewport;
   vv?.addEventListener('resize', () => { const k = Math.max(0, innerHeight - vv.height - vv.offsetTop); body.style.setProperty('--lift', k > 80 ? `${-k}px` : '0'); });
   addEventListener('hashchange', () => { if (decodeWish(location.hash)) location.reload(); });
+}
+/** Tap a drone to board it, drag to look round, pinch or scroll to pull back. */
+function seatBelts(sky) {
+  const fingers = new Map();
+  let moved = 0, spread = 0;
+  const under = (x, y, within) => {
+    if (!player.show || !cam || player.show.fleet.n < 200) return -1;
+    const pos = ride.active ? ride.now : ride.read(player.show, Math.min(player.t, player.show.duration));
+    return ride.pick(pos, projector(cam, renderer.view.aspect, sky.clientWidth, sky.clientHeight), x, y, within);
+  };
+  sky.addEventListener('pointerdown', (e) => { sky.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; spread = 0; });
+  sky.addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) { if (e.pointerType === 'mouse') { hover = !ride.active && mode === 'live' && !counting && !joining ? under(e.clientX, e.clientY, 16) : -1; sky.style.cursor = hover >= 0 ? 'pointer' : ride.on ? 'grab' : ''; } return; }
+    const dx = e.clientX - f[0], dy = e.clientY - f[1];
+    fingers.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    if (!ride.on) return;
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (spread) ride.pull(spread / d); spread = d;
+    } else ride.look(dx * 0.0052, dy * 0.0046);
+  });
+  const up = (e) => {
+    if (!fingers.delete(e.pointerId) || e.type === 'pointercancel' || moved > 9 || fingers.size) return;
+    const i = under(e.clientX, e.clientY, e.pointerType === 'mouse' ? 18 : 30);
+    if (i >= 0 && i !== ride.index) board(i);
+  };
+  sky.addEventListener('pointerleave', () => { hover = -1; });
+  sky.addEventListener('pointerup', up); sky.addEventListener('pointercancel', up);
+  sky.addEventListener('wheel', (e) => { if (ride.on) { e.preventDefault(); ride.pull(Math.exp(e.deltaY * 0.0012)); } }, { passive: false });
 }
 function home() { clockKeys = null; flown = ''; setMode('live'); rest(); }
 function setSound(on) { sound.enable(on); $('sound').setAttribute('aria-pressed', on); words(); }
@@ -621,11 +739,12 @@ async function main() {
   requestAnimationFrame((ms) => { last = ms; tick(ms); });
   await Promise.race([document.fonts.load('600 64px "Pretendard Variable"', '0123456789:D-'), wait(1500)]).catch(() => {});
   if (gift) await raise(outdoor(firstFleet)); else rest();
+  if (query.has('ride') && !gift) { await wait(1400); await landed(); board(); }
   // Build the formations that never change while people are still typing.
   while (!fleetN) await wait(50);
   const steps = await stepsFor(greeted(), String(greeted()), {});
   planner.ask({ cmd: 'warm', fleet: outdoor(fleetN), view: renderer.view, steps: steps.filter((s) => s.key) }).catch(() => {});
 }
 
-window.__lights = { advance, player, star, get mode() { return mode; }, get hour() { return hour; }, get fleet() { return fleetN; }, get target() { return target; }, get pending() { return !!pending; }, set quality(q) { renderer.quality = q; settled = true; } };
+window.__lights = { advance, player, star, ride, board, alight, get mode() { return mode; }, get hour() { return hour; }, get fleet() { return fleetN; }, get target() { return target; }, get pending() { return !!pending; }, set quality(q) { renderer.quality = q; settled = true; } };
 main();

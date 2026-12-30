@@ -39,7 +39,7 @@
     <div class="row">
       <label class="sr" for="wish" data-t="wishLabel"></label>
       <input id="wish" type="text" maxlength="40" enterkeyhint="go" spellcheck="false" data-t-placeholder="placeholder">
-      <button id="fly" type="submit" class="solid"><span data-t="fly"></span></button>
+      <div class="go"><button id="fly" type="submit" class="solid"><span data-t="fly"></span></button><button id="board" type="button" class="hollow" data-t="board"></button></div>
     </div>
     <div class="under">
       <p id="lead" data-t="lead"></p>
@@ -62,7 +62,21 @@
     </div>
     <p id="verdict"></p>
     <button id="skip" type="button" class="quiet"></button>
+    <button id="climb" type="button" class="quiet" data-t="board"></button>
     <button id="fix" type="button" class="solid" data-t="fix"></button>
+  </section>
+
+  <section id="aboard">
+    <div class="read">
+      <p id="seat"></p>
+      <p class="note" data-t="lookRound"></p>
+    </div>
+    <dl>
+      <div><dt data-t="beside"></dt><dd id="beside"></dd></div>
+      <div><dt data-t="pace"></dt><dd id="pace"></dd></div>
+      <div><dt data-t="height"></dt><dd id="height"></dd></div>
+    </dl>
+    <p class="act"><button id="hop" type="button" class="hollow" data-t="hop"></button><button id="alight" type="button" class="quiet" data-t="alight"></button></p>
   </section>
 
   <section id="done">
@@ -114,6 +128,7 @@
   </div>
 </dialog>
 
+<div id="tag" aria-hidden="true"><span></span></div>
 <div id="toast" role="status"></div>
 <noscript>This page needs JavaScript. 자바스크립트를 켜주세요.</noscript>
 <script type="module" src="src/app/main.js"></script>

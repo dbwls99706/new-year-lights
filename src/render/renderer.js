@@ -3,6 +3,7 @@ import * as G from './shaders.js';
 import { STARS, STAR_COUNT } from '../../data/stars.js';
 import { PLANETS, direction, equatorial, magnitude, setNight, skyMatrix } from './ephemeris.js';
 import { drawShore } from './shore.js';
+import { airframe } from './airframe.js';
 
 const LEVELS = 7;
 
@@ -23,6 +24,7 @@ export class Renderer {
     this.prog = {
       sky: this.program(G.QUAD_VS, G.SKY_FS), star: this.program(G.STAR_VS, G.STAR_FS),
       drone: this.program(G.DRONE_VS, G.DRONE_FS), spark: this.program(G.SPARK_VS, G.SPARK_FS),
+      body: this.program(G.BODY_VS, G.BODY_FS), crowd: this.program(G.CROWD_VS, G.STAR_FS),
       sea: this.program(G.QUAD_VS, G.SEA_FS), down: this.program(G.QUAD_VS, G.DOWN_FS),
       up: this.program(G.QUAD_VS, G.UP_FS), final: this.program(G.QUAD_VS, G.FINAL_FS),
     };
@@ -38,6 +40,7 @@ export class Renderer {
       gl.vertexAttribDivisor(i, 1);
       return b;
     });
+    this.initBodies();
     gl.bindVertexArray(null);
     this.count = 0;
     this.bound = {};
@@ -60,6 +63,19 @@ export class Renderer {
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
     for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
     return { p, u };
+  }
+
+  initBodies() {
+    const gl = this.gl, mesh = airframe(), F = 4;
+    this.mesh = mesh;
+    this.bodyVao = gl.createVertexArray();
+    gl.bindVertexArray(this.bodyVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.data, gl.STATIC_DRAW);
+    [[3, 0], [3, 3], [1, 6]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, mesh.stride * F, at * F); });
+    this.bodyBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuffer);
+    [[3, 0], [3, 3], [4, 6]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i + 3); gl.vertexAttribPointer(i + 3, size, gl.FLOAT, false, 10 * F, at * F); gl.vertexAttribDivisor(i + 3, 1); });
   }
 
   initStars() {
@@ -116,6 +132,11 @@ export class Renderer {
     for (const t of this.targets || []) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
     this.scene = this.target(w, h);
     this.comp = this.target(w, h);
+    if (this.depth) gl.deleteRenderbuffer(this.depth);
+    this.depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     this.lights = this.target(Math.max(2, w >> 1), Math.max(2, h >> 1), true);
     this.chain = [];
     for (let i = 1; i <= LEVELS; i++) this.chain.push(this.target(Math.max(2, w >> i), Math.max(2, h >> i)));
@@ -185,17 +206,17 @@ export class Renderer {
   quad() { const gl = this.gl; gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   texture(unit, tex) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
 
-  drawLights(s) {
+  drawLights(s, flip = 1) {
     const gl = this.gl;
     if (this.count) {
-      this.use(this.prog.drone);
+      this.use(this.prog.drone, { uFlip: flip });
       gl.bindVertexArray(this.droneVao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
     }
     if (s.sparks?.length) {
       gl.bindVertexArray(this.empty);
       for (const b of s.sparks) {
-        this.use(this.prog.spark, { uAt: b.at, uBurst: [b.age, b.radius, b.seed, b.kind], uColA: b.a, uColB: b.b });
+        this.use(this.prog.spark, { uFlip: flip, uAt: b.at, uBurst: [b.age, b.radius, b.seed, b.kind], uColA: b.a, uColB: b.b });
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.count || 260);
       }
     }
@@ -208,39 +229,54 @@ export class Renderer {
     const alt = (Math.asin(sun[2]) * 180) / Math.PI;
     const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     const dawn = step(-9, 1, alt);
+    // The eye stands on the shore unless it has gone up to join the drones.
+    const c = s.cam || { eye: [s.sway || 0, -s.distance, 7], yaw: 0, pitch: 0, t: v.t, shift: v.horizon, away: 0, coast: s.distance, waves: s.distance };
+    const [cy, sy, cp, sp] = [Math.cos(c.yaw), Math.sin(c.yaw), Math.cos(c.pitch), Math.sin(c.pitch)];
+    const R = [cy, -sy, 0], A = [sy * cp, cy * cp, sp], U = [-sy * sp, -cy * sp, cp];
+    // Halfway there the water changes how it finds its reflections; they dip as it does.
+    const aloft = c.away > 0.5, calmWater = Math.abs(1 - 2 * c.away);
     this.common = {
-      uLens: [v.t, v.aspect, v.horizon], uCam: [s.sway || 0, s.distance, 7], uSun: sun, uMoon: moon, uSky: skyMatrix(s.hour),
+      uLens: [c.t, v.aspect, c.shift], uEye: c.eye, uRot: [R[0], A[0], U[0], R[1], A[1], U[1], R[2], A[2], U[2]],
+      uWater: [aloft ? 1 : 0, calmWater * calmWater, c.coast, c.waves], uGlow: s.glow ?? 1,
+      uSun: sun, uMoon: moon, uSky: skyMatrix(s.hour),
       uTime: s.time % 1000, uRes: [w, h], uPx: Math.max(1, h / 900), uDawn: dawn, uFade: (1 - step(-14, -3.5, alt)) * 0.98 + 0.02,
       uMove: s.move || [0, 0, 0, 0], uBeta: s.beta || [1, 1, 1, 1], uSweep: s.sweep || [1e6, 1, 0], uDim: s.dim ?? 1, uAlarm: s.alarm || 0, uBig: s.big || 1, uTurn: s.turn || [-1, -1], uStar: s.star || [-1, 0],
       uMip: Math.max(0, Math.log2(h / 2 / 300)) + 1, uExposure: 1.12 - 0.3 * dawn,
-      uShoreBox: [this.shoreHeight, 1, s.shore ?? 1, step(-6, 2, alt)],
+      uShoreBox: [this.shoreHeight, 0.62 * step(0, 0.3, c.away), c.away < 0.3 ? 1 : 0, step(-6, 2, alt)],
     };
-    const horizonY = Math.floor(((1 - v.horizon) / 2) * h);
 
-    // The world above the horizon.
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    // The sky.
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     this.to(this.scene);
     this.use(this.prog.sky); this.quad();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, horizonY, w, h - horizonY);
     this.use(this.prog.star);
     gl.bindVertexArray(this.starVao); gl.drawArrays(gl.POINTS, 0, this.starCount);
-    this.drawLights(s);
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
 
     // The lights alone, blurred down, for the sea to pick reflections from.
     this.to(this.lights);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); this.drawLights(s); gl.disable(gl.BLEND);
+    this.drawLights(s, aloft ? -1 : 1); gl.disable(gl.BLEND);
     this.texture(1, this.lights.tex); gl.generateMipmap(gl.TEXTURE_2D);
     this.texture(0, this.scene.tex);
 
-    // The sea, then whatever floats in front of it.
+    // The sea, then everything that flies over it.
     this.to(this.comp);
     this.use(this.prog.sea, { uScene: 0, uLights: 1 }); this.quad();
-    gl.enable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, horizonY);
+    gl.enable(gl.BLEND);
+    if (c.away > 0.05) { this.use(this.prog.crowd); gl.bindVertexArray(this.empty); gl.drawArrays(gl.POINTS, 0, 900); }
+    if (s.bodies?.count) {
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.bindVertexArray(this.bodyVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, s.bodies.data.subarray(0, s.bodies.count * 10), gl.DYNAMIC_DRAW);
+      this.use(this.prog.body);
+      gl.disable(gl.BLEND); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.mesh.solid, s.bodies.count);
+      gl.enable(gl.BLEND); gl.depthMask(false);
+      gl.drawArraysInstanced(gl.TRIANGLES, this.mesh.solid, this.mesh.discs, s.bodies.count);
+    }
     this.drawLights(s);
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
 
     // Bloom.
     let src = this.comp;
