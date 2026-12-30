@@ -200,7 +200,7 @@ function board(i = -1) {
   const first = !ride.on;
   if (first) { tourHour = REST_HOUR; settled = false; before = null; slow = frames = 0; }
   ride.board(i); body.dataset.ride = ''; hover = -1;
-  $('wish').blur(); sound.pluckNow(first ? 293.66 : 392, 0.16);
+  $('wish').blur(); sound.chime(first ? 24 : 31);
   say(t('aboard', { n: i + 1 })); put($('seat'), t('aboard', { n: i + 1 }));
   if (first && mode === 'live') tour();
 }
@@ -242,7 +242,7 @@ async function join() {
       sparks.push({ born: now + 0.05, at: from, radius: D * 0.055, seed: 3, kind: 0, count: 120, a: gold[0], b: gold[1] });
       for (let k = 0; k < 44; k++) { const q = 0.14 + (k / 43) * 0.8; sparks.push({ born: now + q * secs, at: along(q), radius: D * 0.026, seed: 11 + k, kind: 0, count: 12, a: gold[0], b: gold[1] }); }
     }
-    sound.pluckNow(293.66, 0.2);
+    sound.chime(24);
     await landed();
     notice = t('joined', { n: n + 1 }); say(notice); words(); setFleet(n + 1); sweepAt = now; sound.bell(0.9);
     if (!calm) sparks.push({ born: now, at: to, radius: D * 0.2, seed: 21, kind: 1, count: 320, a: glow[0], b: glow[1] }, { born: now + 0.12, at: to, radius: D * 0.1, seed: 5, kind: 0, count: 160, a: gold[0], b: gold[1] });
@@ -276,7 +276,7 @@ async function countIn() {
       if (!live()) return;
       loadFlight(r, r.flight.duration / secs, lastAct()); flown = `count/${k}`;
       body.toggleAttribute('data-hush', k <= 10 && document.activeElement !== $('wish')); // nothing but the sky
-      sound.pluckNow(k === 1 ? 440 : k <= 3 ? 392 : 293.66, 0.16);
+      sound.chime(k <= 3 ? 31 : 24, 0.06);
       next = k <= 10 && k > 1 ? ask(await mask(String(k - 1)), { pos: r.act.end }) : null;
     }
     // Midnight: the last number bursts into the new year.
@@ -552,7 +552,7 @@ function draw(dt = 0) {
     }
   }
   renderer.render(s);
-  sound.update(ride.on ? Math.max(effort, 0.3 + Math.min(0.7, ride.stats.speed / 14)) : effort, mode === 'show' || mode === 'done');
+  sound.update(ride.on ? Math.max(effort, 0.3 + Math.min(0.7, ride.stats.speed / 14)) : effort);
   tag();
 }
 

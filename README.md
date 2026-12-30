@@ -54,7 +54,7 @@ The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean m
 | 03:50 | Venus rises at magnitude -4.6, three days before its greatest elongation |
 | 07:31 | The drones form a sun, and the real one comes up underneath |
 
-The bell is synthesised from the measured frequencies of the Divine Bell of King Seongdeok (771). Its partials come in pairs a fraction of a hertz apart, 168.52 and 168.63 Hz for example, and the slow swell you hear is the two drifting in and out of step. In Korean it is called *maengnori*.
+The bell is synthesised from the measured frequencies of the Divine Bell of King Seongdeok (771). Its partials come in pairs a fraction of a hertz apart, 168.52 and 168.63 Hz for example, and the slow swell you hear is the two drifting in and out of step. In Korean it is called *maengnori*. The music is one slow pad, tuned so that the bell's strike note is its tonic.
 
 ## Why they never collide
 

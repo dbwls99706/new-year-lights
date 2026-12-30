@@ -7,8 +7,13 @@ const PAIRS = [
   [64.07, 64.42, 0.95, 26], [168.52, 168.63, 0.62, 19], [360.1, 360.9, 0.2, 7],
   [477.0, 478.3, 0.1, 4.2], [546.5, 547.9, 0.075, 3.2], [689.2, 691.0, 0.05, 2.2], [1140, 1144, 0.02, 1.1],
 ];
-// Pyeongjo-like pentatonic, two octaves, around D.
-const SCALE = [146.83, 164.81, 196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88];
+// The music is one slow pad and nothing else. It is tuned to the bell rather than
+// to A = 440: the bell's strike note, 168.52 Hz, is its tonic an octave up.
+const TONIC = 168.52 / 2, CHORD = 13; // Hz, seconds a chord lasts
+const note = (semitones) => TONIC * 2 ** (semitones / 12);
+// Semitones above the tonic. Neighbours share notes, so changes are barely noticed.
+const HOME = [0, 7, 16, 19, 26], SIXTH = [-3, 4, 12, 19, 26], FOURTH = [-7, 5, 12, 16, 19], FIFTH = [-5, 7, 14, 19, 24], SECOND = [2, 9, 12, 17, 21];
+const CHORDS = [HOME, SIXTH, FOURTH, FIFTH, HOME, SECOND, FOURTH, FIFTH];
 
 export class Sound {
   constructor() { this.on = false; this.ctx = null; }
@@ -17,14 +22,21 @@ export class Sound {
     this.on = on;
     if (on && !this.ctx) this.build();
     if (!this.ctx) return;
-    if (on) await this.ctx.resume();
-    this.master.gain.setTargetAtTime(on ? 0.85 : 0, this.ctx.currentTime, 0.25);
+    clearTimeout(this.sleep); clearInterval(this.clock);
+    if (on) {
+      await this.ctx.resume();
+      if (!this.on) return; // switched off again meanwhile
+      // On a timer, not on frames: the music goes on while another tab is in front.
+      this.score(this.ctx.currentTime + 3);
+      this.clock = setInterval(() => this.score(this.ctx.currentTime + 3), 700);
+    } else this.sleep = setTimeout(() => this.ctx.suspend(), 1600);
+    this.master.gain.setTargetAtTime(on ? 0.85 : 0, this.ctx.currentTime, on ? 0.8 : 0.3);
   }
 
-  build() {
+  build(ctx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const c = (this.ctx = new Ctx());
+    if (!ctx && !Ctx) return;
+    const c = (this.ctx = ctx || new Ctx());
     this.master = c.createGain(); this.master.gain.value = 0;
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -9; limiter.ratio.value = 8;
@@ -43,19 +55,46 @@ export class Sound {
       return g;
     };
     // Surf, breathing slowly.
-    const surf = loop(420, 0.3, 'lowpass', 0.05), lfo = c.createOscillator(), depth = c.createGain();
-    lfo.frequency.value = 0.09; depth.gain.value = 0.03; lfo.connect(depth).connect(surf.gain); lfo.start();
+    const surf = loop(360, 0.3, 'lowpass', 0.034), lfo = c.createOscillator(), depth = c.createGain();
+    lfo.frequency.value = 0.07; depth.gain.value = 0.018; lfo.connect(depth).connect(surf.gain); lfo.start();
     // The swarm: thousands of small propellers blur into a soft band of sound.
-    this.swarm = loop(620, 1.6, 'bandpass', 0);
+    this.swarm = loop(300, 0.7, 'bandpass', 0);
 
-    // A held chord under everything.
-    this.pad = c.createGain(); this.pad.gain.value = 0.0;
-    const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 620; soft.connect(this.pad); this.pad.connect(this.master); this.pad.connect(this.hall);
-    for (const [f, a] of [[73.42, 0.5], [110, 0.32], [146.83, 0.3], [220, 0.16], [246.94, 0.1]]) for (const det of [-4, 4]) {
-      const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = det; g.gain.value = a * 0.5; o.connect(g).connect(soft); o.start();
+    // The pad: rounded tones, a filter that opens and closes over half a minute, a long hall.
+    this.wave = c.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, 0.24, 0.07, 0.03]));
+    this.pad = c.createGain(); this.pad.gain.value = 1;
+    const soft = (this.soft = c.createBiquadFilter()), drift = c.createOscillator(), range = c.createGain();
+    soft.type = 'lowpass'; soft.frequency.value = 900; soft.Q.value = 0.2;
+    drift.frequency.value = 1 / 31; range.gain.value = 260; drift.connect(range).connect(soft.frequency); drift.start();
+    const dry = c.createGain(); dry.gain.value = 0.6;
+    soft.connect(this.pad); this.pad.connect(dry).connect(this.master); this.pad.connect(this.hall);
+    this.nextChord = c.currentTime + 0.1; this.chord = 0;
+  }
+
+  /** Writes the music up to `until`, one chord melting into the next. */
+  score(until) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    this.nextChord = Math.max(this.nextChord, c.currentTime + 0.05);
+    while (this.nextChord < until) {
+      const t = this.nextChord, swell = 5, fade = 7;
+      const chord = CHORDS[this.chord++ % CHORDS.length];
+      // The top note again an octave higher, barely there, so small speakers have something to play.
+      [...chord, chord[4] + 12].forEach((semitones, i) => {
+        const level = [0.03, 0.036, 0.046, 0.044, 0.034, 0.011][i], g = c.createGain(), pan = c.createStereoPanner?.();
+        const start = t + i * 0.45, end = t + CHORD + i * 0.3; // from the bass up
+        g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(level, start + swell);
+        g.gain.setValueAtTime(level, end); g.gain.linearRampToValueAtTime(0, end + fade);
+        if (pan) { pan.pan.value = [0, -0.2, 0.4, -0.5, 0.55, -0.3][i]; g.connect(pan).connect(this.soft); } else g.connect(this.soft);
+        // A quieter twin a few cents off gives the upper notes a slow shimmer; in the bass it would throb.
+        for (const [cents, share] of i < 2 ? [[0, 1]] : [[-2, 1], [5, 0.3]]) {
+          const o = c.createOscillator(), h = c.createGain();
+          o.setPeriodicWave(this.wave); o.frequency.value = note(semitones); o.detune.value = cents; h.gain.value = share;
+          o.connect(h).connect(g); o.start(start); o.stop(end + fade + 0.1);
+        }
+      });
+      this.nextChord += CHORD;
     }
-    this.pad.gain.setTargetAtTime(0.075, c.currentTime, 3);
-    this.nextPluck = c.currentTime + 1; this.step = 4;
   }
 
   impulse(seconds) {
@@ -67,53 +106,52 @@ export class Sound {
   bell(strength = 1) {
     if (!this.on || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + 0.02;
+    // The music steps back and lets it ring.
+    this.pad.gain.cancelScheduledValues(t); this.pad.gain.setTargetAtTime(1 - 0.65 * Math.min(1, strength), t, 0.4); this.pad.gain.setTargetAtTime(1, t + 6, 4);
     for (const [f1, f2, a, fade] of PAIRS) for (const f of [f1, f2]) {
       const o = c.createOscillator(), g = c.createGain();
       o.frequency.value = f;
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(a * 0.3 * strength, t + (f < 200 ? 0.03 : 0.006));
+      g.gain.linearRampToValueAtTime(a * 0.13 * strength, t + (f < 200 ? 0.03 : 0.006));
       g.gain.setTargetAtTime(0, t + 0.05, fade / 6.9);
       o.connect(g); g.connect(this.master); if (f > 100) g.connect(this.hall);
       o.start(t); o.stop(t + fade * 1.3);
     }
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); // the wooden striker
     s.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(90, t + 0.18);
-    g.gain.setValueAtTime(0.55 * strength, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24); s.connect(f).connect(g).connect(this.master); s.start(t); s.stop(t + 0.3);
+    g.gain.setValueAtTime(0.09 * strength, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24); s.connect(f).connect(g).connect(this.master); s.start(t); s.stop(t + 0.3);
   }
 
-  /** Plucked string, Karplus-Strong. */
-  pluck(freq, when, gain) {
-    const c = this.ctx, sr = c.sampleRate, n = Math.floor(sr * 2.6), b = c.createBuffer(1, n, sr), d = b.getChannelData(0);
-    const p = Math.max(2, Math.round(sr / freq));
-    let y = 0;
-    for (let i = 0; i < p; i++) { y += (Math.random() * 2 - 1 - y) * 0.45; d[i] = y; }
-    for (let i = p; i < n; i++) d[i] = (d[i - p] * 0.52 + d[i - p + (i > p ? -1 : 0)] * 0.476);
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b;
-    // The left hand presses the string after the pluck: a small wavering bend.
-    s.playbackRate.setValueAtTime(1, when); s.playbackRate.linearRampToValueAtTime(1.018, when + 0.35); s.playbackRate.linearRampToValueAtTime(0.994, when + 0.62); s.playbackRate.linearRampToValueAtTime(1, when + 0.9);
-    g.gain.value = gain; s.connect(g); g.connect(this.master); g.connect(this.hall); s.start(when);
+  /** A small soft tone, for things the visitor does and the last ten seconds. */
+  chime(semitones, gain = 0.05) {
+    if (!this.on || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime + 0.01;
+    for (const [ratio, a, fade] of [[1, 1, 0.55], [2, 0.16, 0.25]]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = note(semitones) * ratio;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * gain, t + 0.025); g.gain.setTargetAtTime(0, t + 0.03, fade);
+      o.connect(g); g.connect(this.master); g.connect(this.hall); o.start(t); o.stop(t + fade * 8);
+    }
   }
-
-  pluckNow(freq, gain) { if (this.on && this.ctx) this.pluck(freq, this.ctx.currentTime + 0.01, gain); }
 
   burst(delay = 0) {
     if (!this.on || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + 0.25 + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(60, t + 0.9);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.3);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.3);
     s.connect(f).connect(g); g.connect(this.master); g.connect(this.hall); s.start(t, Math.random() * 2); s.stop(t + 1.4);
   }
 
   /** Two airframes meeting: a dry crack and a little metal. At most twenty a second. */
   crack(force = 1) {
     if (!this.on || !this.ctx || this.ctx.currentTime < (this.nextCrack || 0)) return;
-    const c = this.ctx, t = c.currentTime + 0.005, loud = 0.05 + 0.1 * Math.min(1, force / 14) * (0.6 + 0.4 * Math.random());
+    const c = this.ctx, t = c.currentTime + 0.005, loud = 0.02 + 0.045 * Math.min(1, force / 14) * (0.6 + 0.4 * Math.random());
     this.nextCrack = t + 0.03 + Math.random() * 0.04;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.value = 1500 + Math.random() * 1700;
+    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.value = 900 + Math.random() * 900;
     g.gain.setValueAtTime(loud * 1.6, t); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.09);
     s.connect(f).connect(g); g.connect(this.master); g.connect(this.hall); s.start(t, Math.random() * 3); s.stop(t + 0.1);
-    const o = c.createOscillator(), h = c.createGain(), top = 700 + Math.random() * 900;
+    const o = c.createOscillator(), h = c.createGain(), top = 420 + Math.random() * 480;
     o.type = 'triangle'; o.frequency.setValueAtTime(top, t); o.frequency.exponentialRampToValueAtTime(top * 0.3, t + 0.12);
     h.gain.setValueAtTime(loud * 0.5, t); h.gain.exponentialRampToValueAtTime(0.0006, t + 0.13); o.connect(h).connect(this.master); o.start(t); o.stop(t + 0.14);
   }
@@ -123,22 +161,13 @@ export class Sound {
     const c = this.ctx, t = c.currentTime + 0.005, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     this.nextSplash = t + 0.05 + Math.random() * 0.07;
     s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(900 + Math.random() * 500, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.3);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07 + Math.random() * 0.05, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.36);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.04 + Math.random() * 0.03, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.36);
     s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * 3); s.stop(t + 0.4);
   }
 
   /** Called every frame with how hard the swarm is working, 0 to 1. */
-  update(effort, music) {
-    if (!this.on || !this.ctx) return;
-    const c = this.ctx, t = c.currentTime;
-    this.swarm.gain.setTargetAtTime(0.004 + 0.042 * effort, t, 0.2);
-    if (!music) { this.nextPluck = Math.max(this.nextPluck, t + 0.6); return; }
-    while (this.nextPluck < t + 0.15) {
-      this.step = Math.max(0, Math.min(SCALE.length - 1, this.step + [-2, -1, -1, 1, 1, 2, 3, -3][(Math.random() * 8) | 0]));
-      this.pluck(SCALE[this.step], this.nextPluck, 0.16 + Math.random() * 0.08);
-      if (Math.random() < 0.22) this.pluck(SCALE[Math.max(0, this.step - 3)] / 2, this.nextPluck + 0.05, 0.13);
-      this.nextPluck += [0.42, 0.63, 0.63, 0.84, 1.26, 1.68][(Math.random() * 6) | 0];
-    }
+  update(effort) {
+    if (this.on && this.ctx) this.swarm.gain.setTargetAtTime(0.002 + 0.02 * effort, this.ctx.currentTime, 0.5);
   }
 
   stream() {
