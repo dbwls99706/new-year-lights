@@ -200,7 +200,7 @@ function board(i = -1) {
   const first = !ride.on;
   if (first) { tourHour = REST_HOUR; settled = false; before = null; slow = frames = 0; }
   ride.board(i); body.dataset.ride = ''; hover = -1;
-  $('wish').blur(); sound.chime(first ? 24 : 31);
+  $('wish').blur();
   say(t('aboard', { n: i + 1 })); put($('seat'), t('aboard', { n: i + 1 }));
   if (first && mode === 'live') tour();
 }
@@ -242,9 +242,8 @@ async function join() {
       sparks.push({ born: now + 0.05, at: from, radius: D * 0.055, seed: 3, kind: 0, count: 120, a: gold[0], b: gold[1] });
       for (let k = 0; k < 44; k++) { const q = 0.14 + (k / 43) * 0.8; sparks.push({ born: now + q * secs, at: along(q), radius: D * 0.026, seed: 11 + k, kind: 0, count: 12, a: gold[0], b: gold[1] }); }
     }
-    sound.chime(24);
     await landed();
-    notice = t('joined', { n: n + 1 }); say(notice); words(); setFleet(n + 1); sweepAt = now; sound.bell(0.9);
+    notice = t('joined', { n: n + 1 }); say(notice); words(); setFleet(n + 1); sweepAt = now; sound.stir();
     if (!calm) sparks.push({ born: now, at: to, radius: D * 0.2, seed: 21, kind: 1, count: 320, a: glow[0], b: glow[1] }, { born: now + 0.12, at: to, radius: D * 0.1, seed: 5, kind: 0, count: 160, a: gold[0], b: gold[1] });
     await wait(2200);
   } catch (e) { console.error(e); } finally {
@@ -276,7 +275,6 @@ async function countIn() {
       if (!live()) return;
       loadFlight(r, r.flight.duration / secs, lastAct()); flown = `count/${k}`;
       body.toggleAttribute('data-hush', k <= 10 && document.activeElement !== $('wish')); // nothing but the sky
-      sound.chime(k <= 3 ? 31 : 24, 0.06);
       next = k <= 10 && k > 1 ? ask(await mask(String(k - 1)), { pos: r.act.end }) : null;
     }
     // Midnight: the last number bursts into the new year.
@@ -343,6 +341,21 @@ async function startShow(text, { event = false } = {}) {
   } catch (e) { console.error(e); toast(t('failed')); setMode(was); } finally { button.disabled = false; }
 }
 
+/** A letter is opened: the year in the sky turns into what somebody wrote. */
+async function openGift() {
+  const button = $('open');
+  button.disabled = true; want = null; alone = false;
+  try {
+    while (pumping) await wait(20);
+    const { all, year } = (await stepsFor(greeted(), gift.wish)) || {};
+    if (!all) { toast(t('blank')); return; }
+    const steps = Object.assign(all.slice(all.findIndex((s) => s.id === 'wish')), { year, all });
+    steps[0] = { ...steps[0], hold: 45 }; // time to read it twice
+    wish = gift.wish;
+    await perform(steps);
+  } catch (e) { console.error(e); toast(t('failed')); } finally { button.disabled = false; }
+}
+
 /** Leaves for a later chapter from wherever the drones are right now. */
 let leaving = false;
 async function leaveFor(id) {
@@ -382,13 +395,12 @@ function schedule() {
 
   cues = [];
   const cue = (time, run) => { if (time !== null && time > t0) cues.push({ t: time, run }); };
-  cue(at('year') === null ? null : at('year') - 0.1, () => { sound.bell(1); sweepAt = now; volley(show.steps[0]?.hold > 20 ? GRAND : FIRST); });
-  cue(at('animal') === null ? null : at('animal') + 1, () => sound.bell(0.35));
-  cue(at('wish') === null ? null : at('wish') - 0.1, () => { sound.bell(0.7); sweepAt = now; say(wish); volley(SECOND); });
+  cue(at('year') === null ? null : at('year') - 0.1, () => { sound.stir(1.4); sweepAt = now; volley(show.steps[0]?.hold > 20 ? GRAND : FIRST); });
+  cue(at('wish') === null ? null : at('wish') - 0.1, () => { sound.stir(0.7); sweepAt = now; say(wish); volley(show.steps[0]?.id === 'wish' && gift ? FIRST : SECOND); });
   if (sun !== null) {
     let a = sun, b = show.duration;
     for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (clockKeys(m) < SUNRISE) a = m; else b = m; }
-    cue(a, () => sound.bell(0.9));
+    cue(a, () => sound.stir(0.8));
   }
   cues.sort((a, b) => a.t - b.t);
 }
@@ -405,7 +417,6 @@ function volley(list) {
   const D = player.lens, v = renderer.view, half = v.t * v.aspect * D, size = D * v.t * 1.5 * Math.min(1, v.aspect * 1.25);
   list.forEach(([dt, x, z, r, hue, kind], i) => {
     sparks.push({ born: now + dt, at: [x * half, 30, (v.horizon + z * 0.72) * v.t * D], radius: r * size, seed: (i * 7.31 + now) % 97, kind, a: HUES[hue][0], b: HUES[hue][1] });
-    sound.burst(dt);
   });
 }
 
@@ -436,9 +447,6 @@ function chaos() {
 let sunk = 0;
 function aftermath(dt, w) {
   w.advance(player.t);
-  for (const h of w.hits) sound.crack(h.force);
-  if (w.splashes.length) sound.splash();
-  w.hits.length = w.splashes.length = 0;
   if (mode === 'chaos') {
     put($('verdict'), t('hits', { n: w.down }));
     if (w.over) { put($('chain'), t('chain', { n: w.chained })); if (!('over' in body.dataset)) { body.dataset.over = ''; say(`${$('verdict').textContent}. ${$('chain').textContent}`); } }
@@ -522,7 +530,6 @@ function watch() {
 
 function draw(dt = 0) {
   const s = { hour, time: now, distance: player.pads, sway: 0 };
-  let effort = 0;
   if (player.show) {
     const f = player.frame(), v = renderer.view, D = f.distance, half = v.t * v.aspect * D, w = player.show.wreck;
     if (w) { w.fill(player.t, 0.024 * player.rate * pace); s.debris = Object.assign(w.debris, { clock: player.t }); }
@@ -540,7 +547,6 @@ function draw(dt = 0) {
       sweep: x > 0 && x < 1 && !f.flight ? [(x * 2.6 - 1.3) * half, half * 0.17, calm ? 0 : 1] : [0, 1, 0],
       sparks: sparks.filter((b) => now >= b.born).map((b) => ({ ...b, age: now - b.born })),
     });
-    if (f.flight) effort = Math.min(1, (4 * f.u * (1 - f.u)) ** 1.5) * (w ? 1 - w.down / w.n : 1);
     aboard(dt, s, f, v);
     if (mode === 'show') {
       meter(player.closest(f), f.flight?.guaranteed ?? player.show.fleet.spacing / Math.SQRT2);
@@ -552,7 +558,6 @@ function draw(dt = 0) {
     }
   }
   renderer.render(s);
-  sound.update(ride.on ? Math.max(effort, 0.3 + Math.min(0.7, ride.stats.speed / 14)) : effort);
   tag();
 }
 
@@ -605,7 +610,8 @@ function words() {
   if (mode === 'lab') { put($('skip'), t('back')); $('skip').classList.remove('lit'); }
   $('fly').firstElementChild.textContent = t(mode === 'plan' ? 'planning' : 'fly');
   $('sound').querySelector('span').textContent = t(sound.on ? 'soundOn' : 'soundOff'); $('sound').setAttribute('aria-label', t('sound'));
-  $('share').textContent = t(navigator.share && matchMedia('(pointer: coarse)').matches ? 'send' : 'copy');
+  for (const id of ['share', 'post']) $(id).textContent = t(byHand() ? 'send' : 'copy');
+  body.toggleAttribute('data-typed', !!typed());
   $('another').textContent = t(gift ? 'reply' : 'another');
   if (gift) document.querySelector('#gift .say').textContent = gift.from ? t('giftFrom', { from: gift.from }) : t('gift');
 }
@@ -639,12 +645,18 @@ async function film() {
   } finally { recording = false; renderer.quality = quality; b.disabled = false; b.textContent = t('video'); }
 }
 
-async function send() {
-  const link = wishLink({ wish, from: $('from').value.trim() }, location.origin + location.pathname);
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ title: 'New Year Lights', text: t('shareText'), url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
+const byHand = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
+/**
+ * Letters go through a page of their own, so that a chat shows an envelope: the
+ * year, never the wish. What was written stays behind the # until it is opened.
+ */
+const letterTo = (text, from) => wishLink({ wish: text, from: from.trim() }, new URL(lang === 'ko' ? 'letter/' : 'letter/en/', location.origin + location.pathname.replace(/[^/]*$/, '')).href);
+async function send(link, box) {
+  box.textContent = '';
+  if (byHand()) {
+    try { await navigator.share({ title: t('letterCard'), text: t('shareText'), url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
-  try { await navigator.clipboard.writeText(link); toast(t('copied')); } catch { $('linkbox').textContent = link; toast(t('copyFailed')); }
+  try { await navigator.clipboard.writeText(link); toast(t('copied')); } catch { box.textContent = link; toast(t('copyFailed')); }
 }
 
 // ------------------------------------------------------------------ wire up
@@ -654,7 +666,7 @@ function wire() {
   // Wait for a real pause, and longer on a half-typed syllable, so the sky does not reshuffle at every key.
   $('wish').addEventListener('input', () => { words(); clearTimeout(typing); typing = setTimeout(() => { if (mode === 'live') rest(); }, /[\u3131-\u318e]$/.test(typed()) ? 1300 : 620); });
   $('compose').addEventListener('submit', (e) => { e.preventDefault(); if (mode !== 'live') return; $('wish').blur(); if (counting) { toast(t('soon')); return; } startShow(typed() || t('defaultWish')); });
-  $('open').addEventListener('click', () => { setSound(true); startShow(gift.wish); });
+  $('open').addEventListener('click', () => { setSound(true); openGift(); });
   $('skip').addEventListener('click', () => {
     if (mode === 'lab') { home(); return; }
     const id = player.frame().act.id;
@@ -666,7 +678,15 @@ function wire() {
     if (gift) { gift = null; history.replaceState(null, '', location.pathname + location.search); }
     $('wish').value = ''; home(); $('wish').focus({ preventScroll: true });
   });
-  $('share').addEventListener('click', send); $('video').addEventListener('click', () => film().catch((e) => { console.error(e); toast(t('videoFailed')); }));
+  $('share').addEventListener('click', () => send(letterTo(wish, $('from').value), $('linkbox')));
+  $('envelope').addEventListener('click', () => {
+    $('wish').blur(); $('inside').textContent = typed(); $('postbox').textContent = '';
+    $('card').src ||= 'docs/2027.jpg'; $('letterBox').showModal();
+  });
+  $('post').addEventListener('click', () => send(letterTo(typed(), $('sender').value), $('postbox')));
+  $('peek').addEventListener('click', () => window.open(letterTo(typed(), $('sender').value), '_blank', 'noopener'));
+  for (const [a, b] of [['from', 'sender'], ['sender', 'from']]) $(a).addEventListener('input', () => { $(b).value = $(a).value; });
+  $('video').addEventListener('click', () => film().catch((e) => { console.error(e); toast(t('videoFailed')); }));
   $('sound').addEventListener('click', () => setSound(!sound.on));
   $('lang').addEventListener('click', () => chooseLang(lang === 'ko' ? 'en' : 'ko'));
 
@@ -755,7 +775,10 @@ async function main() {
   if (query.has('still')) window.__paused = true; // frame-by-frame capture
   requestAnimationFrame((ms) => { last = ms; tick(ms); });
   await Promise.race([document.fonts.load('600 64px "Pretendard Variable"', '0123456789:D-'), wait(1500)]).catch(() => {});
-  if (gift) await raise(outdoor(firstFleet)); else rest();
+  if (gift) { // sealed: the sky shows the year and nothing else until it is opened
+    const year = greeted();
+    fly({ key: `gift/${year}`, fleet: outdoor(firstFleet), step: async () => ({ id: 'year', shape: { kind: 'mask', mask: await yearMask(year), palette: 'gold' } }) });
+  } else rest();
   if (query.has('ride') && !gift) { // already seated when the fleet lifts off the water
     while (!fleetN) await wait(20);
     board(); if (ride.on) { ride.k = 1; pace = ABOARD.live; }

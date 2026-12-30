@@ -12,7 +12,7 @@
 
 ![The same drones from the shore as the year turns](docs/shore.jpg)
 
-Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of the old year to the first sunrise of the new one. Then send the sky to someone as a link: it opens with the drones on their pads, waiting for them.
+Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of the old year to the first sunrise of the new one.
 
 ## Ride one
 
@@ -22,6 +22,12 @@ What you see is the flight plan itself. The drones pass as close as they are pla
 
 Behind you is the shore, with everyone holding up their phones.
 
+## Send it as a letter
+
+Type a wish and press "Send as a letter" for a link. A chat previews it with 2027 and nothing else, so the wish stays a surprise. Whoever opens it finds the drones holding 2027 in the sky, and when they press "Open the wish" the number turns into what you wrote. They can write one back from there.
+
+![What a chat shows](docs/2027.jpg)
+
 ## One more every year
 
 While we wait for 2027 there are 2,027 drones, and they are the countdown clock. In your own time zone, they count the last ten seconds themselves and finish drawing 2027 as midnight strikes.
@@ -30,7 +36,7 @@ When the sun has risen, one more drone comes up out of the sea and joins them. N
 
 To rehearse any moment, add a local time to the address: `?now=2026-12-31T23:59:40`.
 
-No server, no build step, no libraries. The page is not even allowed to send data anywhere (its content security policy blocks it), so a wish lives only inside its link.
+No server, no build step, no libraries. The page is not even allowed to send data anywhere else (its content security policy blocks it), so a wish lives only inside its link.
 
 ## Run it
 
@@ -48,13 +54,13 @@ The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean m
 | Korean time | In the sky |
 |---|---|
 | 23:59 | 2,027 drones hold 2026 |
-| 00:00 | 2027, with a bell |
+| 00:00 | 2027 |
 | 01:27 | The moon rises behind a red sheep. 2027 is the year of the red sheep (丁未) |
 | 03:12 | Your wish |
 | 03:50 | Venus rises at magnitude -4.6, three days before its greatest elongation |
 | 07:31 | The drones form a sun, and the real one comes up underneath |
 
-The bell is synthesised from the measured frequencies of the Divine Bell of King Seongdeok (771). Its partials come in pairs a fraction of a hertz apart, 168.52 and 168.63 Hz for example, and the slow swell you hear is the two drifting in and out of step. In Korean it is called *maengnori*. The music is one slow pad, tuned so that the bell's strike note is its tonic.
+There is no music. Turn the sound on for waves on a winter shore and people talking quietly, too far off to follow.
 
 ## Why they never collide
 
@@ -119,7 +125,7 @@ src/app/          interface, sound, sharing, Korean and English
 
 ## Credits
 
-Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Sun, moon and planets follow Paul Schlyter's [low-precision orbits](https://stjarnhimlen.se/comp/ppcomp.html), checked against [astronomy-engine](https://github.com/cosinekitty/astronomy). Bell frequencies: as measured and published by [Seock Hyun Kim](https://koreascience.kr/article/JAKO200556605515110.pdf).
+Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Sun, moon and planets follow Paul Schlyter's [low-precision orbits](https://stjarnhimlen.se/comp/ppcomp.html), checked against [astronomy-engine](https://github.com/cosinekitty/astronomy). Waves: [oceanwavescrushing](https://freesound.org/people/Luftrum/sounds/48412/) by Luftrum ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cleaned up and looped. Voices: [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) by stephan (public domain), layered.
 
 2028 is the year of the monkey, and the drones do not know how to draw one yet. There is a year to teach them: see `ANIMALS` in `src/planner/programme.js`.
 

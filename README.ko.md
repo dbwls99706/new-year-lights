@@ -12,7 +12,7 @@
 
 ![해가 바뀌는 순간, 같은 드론을 해변에서 본 모습](docs/shore.jpg)
 
-소원을 입력하면 드론들이 입력하는 대로 따라 씁니다. 쇼를 시작하면 지난해의 마지막 1분부터 새해 첫 해돋이까지 그 글자를 싣고 갑니다. 다 보고 나면 그 하늘을 링크로 보낼 수 있습니다. 받은 사람이 링크를 열면 드론들이 이륙을 기다리고 있습니다.
+소원을 입력하면 드론들이 입력하는 대로 따라 씁니다. 쇼를 시작하면 지난해의 마지막 1분부터 새해 첫 해돋이까지 그 글자를 싣고 갑니다.
 
 ## 드론에 타기
 
@@ -22,6 +22,12 @@
 
 뒤를 돌아보면 해안에서 사람들이 휴대폰을 들고 있습니다.
 
+## 편지로 보내기
+
+소원을 입력하고 "편지로 보내기"를 누르면 링크가 나옵니다. 채팅방 미리보기에는 2027만 보이고, 소원은 보이지 않습니다. 받은 사람이 링크를 열면 드론들이 2027을 그리고 있고, "소원 열어보기"를 누르면 보낸 사람이 쓴 말로 바뀝니다. 그 자리에서 답장도 쓸 수 있습니다.
+
+![채팅방에 보이는 미리보기](docs/2027.jpg)
+
 ## 해마다 한 대씩
 
 2027년을 기다리는 동안 드론은 2,027대이고, 이 드론들이 곧 카운트다운 시계입니다. 보는 사람의 시간대에 맞춰 마지막 10초를 직접 세고, 자정이 되는 순간 2027을 완성합니다.
@@ -30,7 +36,7 @@
 
 원하는 순간을 미리 보려면 주소 뒤에 시각을 붙이면 됩니다: `?now=2026-12-31T23:59:40`
 
-서버도, 빌드 과정도, 라이브러리도 없습니다. 콘텐츠 보안 정책으로 막아둬서 페이지가 데이터를 밖으로 보낼 수조차 없습니다. 소원은 링크 안에만 있습니다.
+서버도, 빌드 과정도, 라이브러리도 없습니다. 콘텐츠 보안 정책으로 막아둬서 페이지가 데이터를 다른 곳으로 보낼 수조차 없습니다. 소원은 링크 안에만 있습니다.
 
 ## 실행
 
@@ -48,13 +54,13 @@ Node 20 이상이면 됩니다. 설치할 패키지는 없습니다. 저장소�
 | 시각 | 하늘 |
 |---|---|
 | 23:59 | 드론 2,027대가 2026을 그리고 있다 |
-| 00:00 | 2027, 그리고 종소리 |
+| 00:00 | 2027 |
 | 01:27 | 붉은 양 뒤로 달이 뜬다. 2027년은 정미년, 붉은 양의 해다 |
 | 03:12 | 당신의 소원 |
 | 03:50 | 금성이 뜬다. -4.6등급, 서방최대이각 사흘 전이다 |
 | 07:31 | 드론이 해를 만들고, 그 아래로 진짜 해가 나온다 |
 
-종소리는 성덕대왕신종(771)의 실측 주파수로 합성했습니다. 이 종의 부분음은 168.52Hz와 168.63Hz처럼 아주 조금 어긋난 쌍으로 울립니다. 둘이 맞았다 어긋났다 하면서 소리가 천천히 커졌다 작아지는데, 이게 맥놀이입니다. 배경음악은 느리게 바뀌는 화음 하나뿐이고, 종소리와 부딪히지 않게 종의 음높이에 맞춰 조율했습니다.
+음악은 없습니다. 소리를 켜면 겨울 바다의 파도와, 멀리서 사람들이 나직하게 이야기하는 소리만 들립니다.
 
 ## 왜 안 부딪히나
 
@@ -119,7 +125,7 @@ src/app/          화면, 소리, 공유, 한국어와 영어
 
 ## 출처
 
-글꼴: [함렛](https://github.com/hyper-type/hahmlet), [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). 별: XHIP / Hipparcos, [d3-celestial](https://github.com/ofrohn/d3-celestial) 경유 (BSD-3-Clause). 해, 달, 행성은 Paul Schlyter의 [간이 궤도 계산법](https://stjarnhimlen.se/comp/ppcomp.html)을 따랐고 [astronomy-engine](https://github.com/cosinekitty/astronomy)과 대조했습니다. 종 주파수: [김석현 교수의 측정값](https://koreascience.kr/article/JAKO200556605515110.pdf).
+글꼴: [함렛](https://github.com/hyper-type/hahmlet), [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). 별: XHIP / Hipparcos, [d3-celestial](https://github.com/ofrohn/d3-celestial) 경유 (BSD-3-Clause). 해, 달, 행성은 Paul Schlyter의 [간이 궤도 계산법](https://stjarnhimlen.se/comp/ppcomp.html)을 따랐고 [astronomy-engine](https://github.com/cosinekitty/astronomy)과 대조했습니다. 파도 소리: Luftrum의 [oceanwavescrushing](https://freesound.org/people/Luftrum/sounds/48412/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), 저음과 잡음을 걷어내고 반복되게 편집했습니다. 사람들 소리: stephan의 [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) (퍼블릭 도메인), 겹쳐서 편집했습니다.
 
 2028년은 원숭이해인데 드론들이 아직 원숭이를 그릴 줄 모릅니다. 가르칠 시간이 1년 있습니다. `src/planner/programme.js`의 `ANIMALS`를 보면 됩니다.
 

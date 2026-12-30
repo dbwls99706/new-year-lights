@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <title>New Year Lights - a drone show you can ride in</title>
 <meta name="description" content="Ride along with thousands of drones as they write your wish across the New Year sky. 소원을 쓰는 드론 수천 대 한가운데를 함께 날아보세요.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#04060d">
 <meta property="og:type" content="website">
 <meta property="og:title" content="New Year Lights">
-<meta property="og:description" content="Someone may have left you a wish in the night sky. 밤하늘에 새해 인사가 도착했습니다.">
-<meta property="og:image" content="https://dbwls99706.github.io/new-year-lights/docs/og.jpg">
+<meta property="og:description" content="2,027 drones write your New Year wish across the night sky. 새해 소원을 쓰면 드론 2,027대가 밤하늘에 씁니다.">
+<meta property="og:image" content="https://dbwls99706.github.io/new-year-lights/docs/2027.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,7 +39,7 @@
     <div class="row">
       <label class="sr" for="wish" data-t="wishLabel"></label>
       <input id="wish" type="text" maxlength="40" enterkeyhint="go" spellcheck="false" data-t-placeholder="placeholder">
-      <div class="go"><button id="fly" type="submit" class="solid"><span data-t="fly"></span></button><button id="board" type="button" class="hollow" data-t="board"></button></div>
+      <div class="go"><button id="fly" type="submit" class="solid"><span data-t="fly"></span></button><button id="board" type="button" class="hollow" data-t="board"></button><button id="envelope" type="button" class="hollow" data-t="letter"></button></div>
     </div>
     <div class="under">
       <p id="lead" data-t="lead"></p>
@@ -90,11 +90,26 @@
         <button id="share" type="button" class="solid"></button>
       </div>
       <p class="note" data-t="doneNote"></p>
-      <p id="linkbox"></p>
+      <p id="linkbox" class="address"></p>
     </div>
     <p class="links"><button id="video" type="button" class="link" data-t="video"></button><button id="again" type="button" class="link" data-t="again"></button><button id="another" type="button" class="link" data-t="another"></button></p>
   </section>
 </main>
+
+<dialog id="letterBox" aria-labelledby="letterT">
+  <div class="sheet">
+    <h2 id="letterT" data-t="letterTitle"></h2>
+    <figure>
+      <div class="bubble"><img id="card" alt="" width="1200" height="630"><p><b data-t="letterCard"></b><span data-t="letterCardNote"></span></p></div>
+      <figcaption class="note" data-t="letterSeen"></figcaption>
+    </figure>
+    <div><p class="note" data-t="letterInside"></p><p id="inside"></p></div>
+    <div><label class="sr" for="sender" data-t="fromLabel"></label><input id="sender" type="text" maxlength="16" spellcheck="false" data-t-placeholder="fromPlaceholder"></div>
+    <div class="act"><button id="post" type="button" class="solid"></button><button id="peek" type="button" class="link" data-t="letterTry"></button></div>
+    <p id="postbox" class="address"></p>
+    <button type="button" class="quiet x" data-close data-t-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</dialog>
 
 <dialog id="why" aria-labelledby="whyT">
   <div class="sheet">

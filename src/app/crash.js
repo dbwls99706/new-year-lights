@@ -31,7 +31,7 @@ export class Crash {
     this.lift = f(1); this.fade = f(1); this.tilt = f(1); this.roll = f(1); this.turn = f(1); this.phase = f(1); this.fire = f(1);
     this.fall = f(4); this.drop = f(4); // for the renderer
     this.head = new Int32Array(TABLE); this.next = new Int32Array(n);
-    this.debris = new Debris(); this.hits = []; this.splashes = [];
+    this.debris = new Debris();
     this.end = show.segments.find((s) => s.kind === 'hold').t0;
     positionsAt(show, t, this.pos);
   }
@@ -76,7 +76,6 @@ export class Crash {
     }
     if (pos[j + 2] > WATER) return;
     this.state[i] = AFLOAT; this.wetAt[i] = t; this.wet++;
-    this.splashes.push(i);
     if (!this.calm) for (let q = 0, r = this.random; q < 9; q++) { const a = r() * 6.283, s = 0.6 + r() * 1.6; this.debris.add(pos[j], pos[j + 1], 0.1, Math.cos(a) * s, Math.sin(a) * s, 3 + r() * 4.5, t, 0.9 + r() * 0.5, 2); }
     pos[j + 2] = WATER; vel[j] = vel[j + 1] = vel[j + 2] = 0;
   }
@@ -109,7 +108,6 @@ export class Crash {
     for (let k = 0; k < 3; k++) { vel[a + k] -= push * m[k]; vel[b + k] += push * m[k]; }
     for (const q of [i, j]) if (state[q] === FLYING) { this.fail(q); if (struck) this.chained++; }
     const at = [0, 1, 2].map((k) => (pos[a + k] + pos[b + k]) / 2), v = [0, 1, 2].map((k) => (vel[a + k] + vel[b + k]) / 2);
-    this.hits.push({ i, j, force: Math.max(0, speed) });
     if (!this.calm) for (let q = 0; q < 11; q++) {
       const w = r() * 2 - 1, g = r() * 6.283, h = Math.sqrt(1 - w * w), s = 2.5 + r() * 7;
       this.debris.add(...at, v[0] * 0.5 + h * Math.cos(g) * s, v[1] * 0.5 + h * Math.sin(g) * s, v[2] * 0.5 + w * s, this.t, 0.45 + r() * 0.75, 0);

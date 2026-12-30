@@ -126,11 +126,13 @@ export class Renderer {
   /** Lens for the current shape of the window. */
   get view() {
     const aspect = Math.max(0.3, this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight));
-    if (aspect >= 0.85) return { aspect, portrait: false, t: 0.43, horizon: 0.46, tall: 0.52, centre: 0.24 };
+    // The bank is as high as the controls that stand on it need.
+    const bank = Math.min(0.2, Math.max(0.12, 112 / Math.max(1, this.canvas.clientHeight)));
+    if (aspect >= 0.85) return { aspect, portrait: false, t: 0.43, horizon: 0.36, tall: 0.52, centre: 0.25, bank };
     // On a phone the controls stand on the rocks. The shorter the screen, the
     // higher the shore has to be for the words to stay off the bright water.
     const sea = Math.min(0.41, Math.max(0.34, 290 / Math.max(1, this.canvas.clientHeight))), k = (sea - 0.34) / 0.07;
-    return { aspect, portrait: true, t: 0.6, horizon: 1 - 2 * sea, tall: 0.43 - 0.07 * k, centre: 0.2 + 0.05 * k, crest: 0.6 };
+    return { aspect, portrait: true, t: 0.6, horizon: 1 - 2 * sea, bank: 0.68 * sea, tall: 0.43 - 0.07 * k, centre: 0.2 + 0.05 * k, crest: 0.6 };
   }
 
   resize() {
@@ -157,16 +159,16 @@ export class Renderer {
 
   /** The shoreline only depends on the shape of the window. */
   drawPeople() {
-    const gl = this.gl, view = this.view, key = `${view.portrait}/${view.aspect.toFixed(3)}/${view.horizon.toFixed(3)}`;
+    const gl = this.gl, view = this.view, key = `${view.portrait}/${view.aspect.toFixed(3)}/${view.bank.toFixed(3)}/${this.size[1] > 1100}`;
     if (key === this.shoreKey) return;
     this.shoreKey = key;
     // Keep people the same height on screen whatever the width of the window.
-    const tall = view.portrait ? (0.37 * (1 - view.horizon)) / 0.68 : 0.355, sh = view.portrait ? 720 : 420;
-    const sw = Math.min(2048, Math.round((sh / tall) * view.aspect));
+    const tall = view.bank + (view.portrait ? 0.16 : 0.21), sh = Math.round(Math.min(720, Math.max(360, this.size[1] * tall * 1.15)));
+    const sw = Math.min(3200, Math.round((sh / tall) * view.aspect));
     this.shoreHeight = tall;
     gl.bindTexture(gl.TEXTURE_2D, this.shore);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, drawShore(sw, sh, view.portrait));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, drawShore(sw, sh, { portrait: view.portrait, bank: view.bank / tall }));
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -258,7 +260,7 @@ export class Renderer {
     const aloft = c.away > 0.5, calmWater = Math.abs(1 - 2 * c.away);
     this.common = {
       uLens: [c.t, v.aspect, c.shift], uEye: c.eye, uRot: [R[0], A[0], U[0], R[1], A[1], U[1], R[2], A[2], U[2]],
-      uWater: [aloft ? 1 : 0, calmWater * calmWater, c.coast, c.waves], uGlow: s.glow ?? 1,
+      uWater: [aloft ? 1 : 0, calmWater * calmWater, c.coast, c.waves], uGlow: s.glow ?? 1, uBank: c.away > 0 ? 0 : v.bank * 0.78,
       uSun: sun, uMoon: moon, uSky: skyMatrix(s.hour),
       uTime: s.time % 1000, uRes: [w, h], uPx: Math.max(1, h / 900), uDawn: dawn, uFade: (1 - step(-14, -3.5, alt)) * 0.98 + 0.02,
       uMove: s.move || [0, 0, 0, 0], uBeta: s.beta || [1, 1, 1, 1], uSweep: s.sweep || [1e6, 1, 0], uDim: s.dim ?? 1, uBig: s.big || 1, uTurn: s.turn || [-1, -1], uStar: s.star || [-1, 0],
@@ -309,7 +311,7 @@ export class Renderer {
     for (let i = LEVELS - 2; i >= 0; i--) {
       const small = this.chain[i + 1];
       this.to(this.chain[i]); this.texture(0, small.tex);
-      this.use(this.prog.up, { uTex: 0, uTexel: [1 / small.w, 1 / small.h], uGain: 0.84 }); this.quad();
+      this.use(this.prog.up, { uTex: 0, uTexel: [1 / small.w, 1 / small.h], uGain: 0.72 }); this.quad();
     }
     gl.disable(gl.BLEND);
 

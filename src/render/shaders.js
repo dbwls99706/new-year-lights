@@ -38,7 +38,8 @@ vec3 skyColor(vec3 d) {
   float alt = degrees(asin(clamp(uSun.z, -1., 1.)));
   float az = dot(normalize(d.xy + 1e-5), normalize(uSun.xy + 1e-5)) * .5 + .5;
   // Night: deep blue, a little airglow near the sea.
-  vec3 night = mix(vec3(.0042, .0082, .0205), vec3(.0008, .0016, .0058), smoothstep(0., .45, el));
+  vec3 night = mix(vec3(.0030, .0074, .0225), vec3(.0005, .0013, .0062), smoothstep(0., .5, el));
+  night += vec3(.0016, .0052, .0062) * exp(-el * 16.) + vec3(.0004, .0016, .0011) * exp(-pow((el - .2) / .09, 2.));
   // Dawn grows from nautical twilight to sunrise.
   float dusk = smoothstep(-17., -4., alt), dawn = smoothstep(-9., .5, alt), day = smoothstep(-3., 4., alt);
   vec3 high = mix(night, vec3(.012, .035, .105), dusk);
@@ -56,6 +57,7 @@ vec3 skyColor(vec3 d) {
   c += vec3(1., .42, .14) * (pow(g, 24.) * .24 + pow(g, 320.) * 1.1) * smoothstep(-6., 1., alt);
   return c;
 }
+float boat(int i) { return float[6](-.86, -.61, -.55, .13, .42, .79)[i]; } // where along the horizon
 `;
 
 export const QUAD_VS = `${HEAD}
@@ -69,6 +71,7 @@ in vec2 vUv; out vec4 o;
 uniform vec3 uMoon;
 void main() {
   vec3 d = fromScreen(vUv * 2. - 1.);
+  if (d.z < -.02) { o = vec4(0.); return; } // the sea will cover this
   d.z = max(d.z, 0.); d = normalize(d);
   vec3 c = skyColor(d);
   float alt = degrees(asin(clamp(uSun.z, -1., 1.)));
@@ -76,12 +79,20 @@ void main() {
   // The Milky Way, where it really is.
   vec3 e = transpose(uSky) * d;
   float b = dot(e, vec3(-.8677, -.1981, .4560));
-  float dust = fbm(e.xy * 9. + e.z * 6.);
-  c += vec3(.0062, .0066, .0092) * exp(-b * b * 26.) * smoothstep(.22, .8, dust) * dark * smoothstep(0., .22, d.z);
-  // Thin cloud that only dawn reveals.
-  float cl = fbm(vec2(d.x * 2.2 / (d.z + .16), 1. / (d.z + .16)) * 1.15 + uTime * .004);
-  float veil = smoothstep(.5, .86, cl) * smoothstep(.02, .10, d.z) * (1. - smoothstep(.2, .55, d.z));
-  c = mix(c, c * .62 + vec3(.80, .24, .11) * smoothstep(-8., 0., alt) * .5, veil * (1. - dark) * .8);
+  if (dark > 0. && abs(b) < .45) {
+    float dust = fbm(e.xy * 9. + e.z * 6.), lane = fbm(e.zy * 15. + e.x * 11.);
+    vec3 glow = mix(vec3(.0086, .0098, .0150), vec3(.0170, .0128, .0110), exp(-b * b * 160.));
+    c += glow * exp(-b * b * 30.) * smoothstep(.2, .85, dust) * (1. - .8 * exp(-b * b * 300.) * smoothstep(.42, .62, lane)) * dark * smoothstep(0., .2, d.z);
+  }
+  // Thin cloud. By night it shows only where the show lights it, at dawn it catches fire.
+  if (d.z < .6) {
+    vec2 q = vec2(d.x * 2.2 / (d.z + .16), 1. / (d.z + .16)) * 1.15 + uTime * .004;
+    float cl = fbm(q + .35 * vec2(vnoise(q * 1.7 + 4.), vnoise(q * 1.7 + 9.)));
+    float veil = smoothstep(.5, .9, cl + .22 * (fbm(q * vec2(5., 9.)) - .5)) * smoothstep(.02, .10, d.z) * (1. - smoothstep(.22, .6, d.z));
+    float az = dot(normalize(d.xy), normalize(uSun.xy + 1e-5)) * .5 + .5;
+    float lit = smoothstep(-8., 1., alt), edge = smoothstep(.84, .5, cl);
+    c = mix(c, c * .58 + mix(vec3(.42, .10, .13), vec3(1.05, .34, .12), az * az) * lit * (.34 + .5 * edge), veil * (1. - dark) * .85);
+  }
   // Sun.
   float s = degrees(acos(clamp(dot(d, uSun), -1., 1.)));
   c += vec3(1., .74, .38) * 34. * smoothstep(.62, .52, s) * smoothstep(-.004, .004, d.z);
@@ -97,6 +108,12 @@ void main() {
     float up = smoothstep(-.005, .02, uMoon.z);
     vec3 warm = mix(vec3(1., .55, .28), vec3(1., .95, .86), smoothstep(.02, .3, uMoon.z));
     c += warm * (lit * (2.6 - .9 * fbm(q * 2.4 + 5.)) + .012 * smoothstep(1., .96, r) + .035 * exp(-m * 1.3)) * up * mix(1., .35, 1. - dark);
+  }
+  // The squid fleet, working along the horizon as it does most winter nights.
+  if (abs(d.z) < .03) for (int i = 0; i < 6; i++) {
+    float k = float(i), x = boat(i);
+    vec2 q = vec2(d.x / d.y - x, d.z - .0011) / vec2(.0011 + .0004 * mod(k, 2.), .0011);
+    c += vec3(.92, 1., .96) * (exp(-dot(q, q)) * 1.5 + .05 * exp(-length(q) * .32)) * dark * (.8 + .2 * sin(uTime * .7 + k * 2.));
   }
   o = vec4(c, 1.);
 }`;
@@ -116,10 +133,10 @@ void main() {
   float air = 1. / (max(d.z, 0.) + .09);
   float tw = 1. + .35 * clamp(air * .12, 0., 1.) * sin(uTime * (3. + fract(ra * 91.) * 4.) + ra * 700.);
   flux *= exp(-.13 * air) * tw * step(0., d.z);
-  float size = 1.7 + 1.7 * clamp(.5 - mag * .2, 0., 2.2);
+  float size = 1.75 + 2.1 * clamp(.5 - mag * .2, 0., 2.2);
   gl_PointSize = size * uPx;
   vec3 cool = vec3(.72, .83, 1.), warm = vec3(1., .74, .5);
-  vC = mix(cool, warm, clamp((bv + .1) / 1.6, 0., 1.)) * clamp(pow(flux, .62) * 2.1, .05, 18.) * uFade / (size * size) * 4.;
+  vC = mix(cool, warm, clamp((bv + .1) / 1.6, 0., 1.)) * clamp(pow(flux, .52) * 4., .12, 28.) * uFade / (size * size) * 4.;
 }`;
 
 export const STAR_FS = `${HEAD}
@@ -172,7 +189,7 @@ void main() {
   dir = L > .01 ? dir / L : vec2(1, 0);
   L = min(L, w * mix(4., 60., star)) * smoothstep(5., 40., a.w); sb = sa - dir * L; // nothing smears beside the camera
   w *= 1. + 1.5 * star + .7 * flash;
-  float R = w * 3.4;
+  float R = w * 4.4;
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 nrm = vec2(-dir.y, dir.x);
   vec2 s = mix(sb - dir * R, sa + dir * R, q.x) + nrm * R * (q.y * 2. - 1.);
@@ -186,13 +203,13 @@ void main() {
   float sweep = exp(-pow((now.x - uSweep.x) / uSweep.y, 2.)) * uSweep.z;
   col = mix(col, vec3(1., .95, .86), clamp(sweep * .55, 0., .8)) * (1. + sweep * 1.5);
   float seed = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
-  float glint = 1. + .1 * sin(uTime * (1.5 + seed * 2.) + seed * 40.);
+  float glint = .9 + .24 * fract(seed * 7.31) + .1 * sin(uTime * (1.5 + seed * 2.) + seed * 40.);
   float streak = 1. / (1. + vL * .16);
   // Keep total light steady when the formation is far away and sprites hit
   // their minimum size.
   float gain = clamp(w * w / (uPx * uPx * uBig * uBig * 2.6), .55, 1.35);
   col = mix(col, vec3(1., .9, .72), min(star, 1.)); streak = mix(streak, 1., star);
-  vC = col * uDim * uBeta.w * glint * streak * gain * mix(3.6, 3.0, uDawn) * (1. + 5. * star) * smoothstep(1., 2., length(now * flip - uEye));
+  vC = col * uDim * uBeta.w * glint * streak * gain * mix(5.6, 5.2, uDawn) * (1. + 5. * star) * smoothstep(1., 2., length(now * flip - uEye));
   if (fallen) vC = mix(vC, mix(vec3(4.2, .42, .07), vec3(7., 3.9, 1.7), flash) * gain * uBeta.w, max(aDrop.w, flash)) * (aFall.w - 1.);
   vHit = flash;
 }`;
@@ -203,8 +220,9 @@ void main() {
   float t = clamp(vP.x, 0., vL);
   float r = length(vP - vec2(t, 0.));
   float tail = vL > .5 ? mix(.12, 1., pow(t / vL, 1.6)) : 1.;
-  float core = exp(-r * r * mix(1.7, .7, vHit)), halo = .035 * exp(-r * 1.3);
-  o = vec4((mix(vC, vec3(dot(vC, vec3(.4))), core * .16) * core + vC * halo) * tail, 0.);
+  float core = exp(-r * r * mix(2.5, .7, vHit)), halo = max(0., .11 / (1. + 2.2 * r * r) - .0051) + .02 * exp(-r * 1.1);
+  vec3 hot = mix(vC, vec3(dot(vC, vec3(.45, .4, .15))), core * core * .3);
+  o = vec4((hot * core * (1. + 1.7 * core * core) + vC * halo) * tail, 0.);
 }`;
 
 // -------------------------------------------------- airframes, seen up close
@@ -305,26 +323,26 @@ float h(float n) { return fract(sin(n * 78.233 + uBurst.z * 37.71) * 43758.5453)
 vec3 at(float t, vec3 v) { float k = 1.5; return uAt + v * (1. - exp(-k * t)) / k + vec3(0, 0, -4.2) * t * t; }
 void main() {
   float id = float(gl_InstanceID), z = h(id) * 2. - 1., a = h(id + .5) * 6.2831853, r = sqrt(1. - z * z);
-  float sp = uBurst.w > .5 ? 1. : .72 + .28 * h(id + 3.3);
+  float sp = uBurst.w > .5 ? 1. : .55 + .45 * sqrt(h(id + 3.3));
   vec3 v = vec3(r * cos(a), r * sin(a), z) * uBurst.y * 1.5 * sp;
   float t = uBurst.x, life = 2.5 + h(id + 9.) * 1.1;
   vec3 flip = vec3(1., 1., uFlip);
-  vec4 p1 = project(at(t, v) * flip - uEye), p0 = project(at(max(0., t - .1 - t * .06), v) * flip - uEye);
+  vec4 p1 = project(at(t, v) * flip - uEye), p0 = project(at(max(0., t - .11 - t * .13), v) * flip - uEye);
   vec2 sa = p1.xy / p1.w * .5 * uRes, sb = p0.xy / p0.w * .5 * uRes;
   vec2 dir = sa - sb; float L = length(dir); dir = L > .01 ? dir / L : vec2(1, 0);
-  float w = uPx * 1.05, R = w * 3.;
+  float w = max(1., uPx * mix(.62, 1.05, exp(-t * 1.6))), R = w * 3.;
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)), n = vec2(-dir.y, dir.x);
   vec2 s = mix(sb - dir * R, sa + dir * R, q.x) + n * R * (q.y * 2. - 1.);
   vP = vec2(mix(-R, L + R, q.x), R * (q.y * 2. - 1.)) / w; vL = L / w;
   gl_Position = t < 0. || t > life || p1.w < .5 || p0.w < .5 ? vec4(2, 2, 0, 1) : vec4(s / (.5 * uRes), layer(p1.w), 1.);
   float f = 1. - t / life;
-  float flicker = t > 1.2 ? .55 + .9 * step(.45, fract(h(id + 5.) * 9. + t * 9.)) : 1.;
-  vC = mix(uColB, uColA, smoothstep(.25, .9, f)) * f * f * flicker * (2.6 + 9. * exp(-t * 7.)) * smoothstep(.02, .3, t);
+  float flicker = mix(1., .35 + 2.2 * pow(fract(h(id + 5.) * 9. + t * 7.), 6.), smoothstep(.9, 1.7, t)); // embers crackle as they fall
+  vC = mix(uColB, uColA, smoothstep(.25, .9, f)) * f * f * flicker * (3.4 + 13. * exp(-t * 6.)) * smoothstep(.02, .3, t);
 }`;
 
 export const SPARK_FS = `${HEAD}
 in vec2 vP; in float vL; in vec3 vC; out vec4 o;
-void main() { float t = clamp(vP.x, 0., vL), r = length(vP - vec2(t, 0.)); o = vec4(vC * exp(-r * r * 1.5) * mix(.06, 1., vL > .5 ? t / vL : 1.), 0.); }`;
+void main() { float t = clamp(vP.x, 0., vL), r = length(vP - vec2(t, 0.)); float s = vL > .5 ? t / vL : 1.; o = vec4(vC * exp(-r * r * mix(2.6, 1.5, s)) * mix(.03, 1., s * s), 0.); }`;
 
 // --------------------------------------------------------------------- sea
 
@@ -336,6 +354,7 @@ vec2 slope(vec2 p, float t, float px) {
   mat2 m = mat2(.8, .6, -.6, .8), back = mat2(1.);
   for (int i = 0; i < 6; i++) {
     float keep = 1. - smoothstep(.10, .55, px * f);
+    if (keep <= 0.) break;
     vec2 q = p * f + vec2(t * .21, t * (.3 + .07 * float(i)));
     float e = .07, n = vnoise(q);
     s += back * (vec2(vnoise(q + vec2(e, 0)), vnoise(q + vec2(0, e))) - n) / e * a * keep;
@@ -343,29 +362,23 @@ vec2 slope(vec2 p, float t, float px) {
   }
   return s;
 }
+uniform float uBank;     // the bank hides everything below this height
 uniform vec4 uWater;     // seen from the air?, strength of reflections, distance to the coast, where the waves are anchored
-// What a mirror facet at water point p shows along r. From the shore the lights
-// hang on a plane, so water beyond them cannot reflect them. From the air the
-// lights are drawn a second time upside down, and looked up where r points.
-vec3 mirror(vec2 p, vec3 r, float lod) {
-  r.z = abs(r.z) + 1e-3;
-  vec3 c = skyColor(normalize(r));
+// The lamps a mirror facet at water point p shows along r. From the shore they
+// hang on a plane, so water beyond them cannot reflect them. From the air they
+// are drawn a second time upside down, and looked up where r points.
+vec3 lamps(vec2 p, vec3 r, float lod) {
   if (uWater.x < .5) {
     float ahead = -p.y;
-    if (ahead > 0. && r.y > .02) {
-      vec4 q = project(vec3(p, 0.) + r * (ahead / r.y) - uEye);
-      vec2 uv = q.xy / q.w * .5 + .5;
-      float inside = smoothstep(1.04, .9, uv.y) * smoothstep(-.03, .03, uv.x) * smoothstep(1.03, .97, uv.x);
-      c += textureLod(uLights, uv, lod).rgb * inside * smoothstep(0., .22, ahead / uWater.z) * uWater.y;
-    }
-  } else {
-    vec4 q = project(vec3(p, 0.) + vec3(r.xy, -r.z) * length(vec3(p, 45.)) - uEye);
-    if (q.w > .5) {
-      vec2 uv = q.xy / q.w * .5 + .5, e = smoothstep(vec2(0.), vec2(.06), uv) * smoothstep(vec2(1.), vec2(.94), uv);
-      c += textureLod(uLights, uv, lod).rgb * e.x * e.y * uWater.y;
-    }
+    if (ahead <= 0. || r.y < .02) return vec3(0.);
+    vec4 q = project(vec3(p, 0.) + r * (ahead / r.y) - uEye);
+    vec2 uv = q.xy / q.w * .5 + .5;
+    return textureLod(uLights, uv, lod).rgb * smoothstep(1.04, .9, uv.y) * smoothstep(-.03, .03, uv.x) * smoothstep(1.03, .97, uv.x) * uWater.y;
   }
-  return c;
+  vec4 q = project(vec3(p, 0.) + vec3(r.xy, -r.z) * length(vec3(p, 45.)) - uEye);
+  if (q.w < .5) return vec3(0.);
+  vec2 uv = q.xy / q.w * .5 + .5, e = smoothstep(vec2(0.), vec2(.06), uv) * smoothstep(vec2(1.), vec2(.94), uv);
+  return textureLod(uLights, uv, lod).rgb * e.x * e.y * uWater.y;
 }
 float glitter(vec3 d, vec2 g, vec3 l, float rough) {
   vec3 h = normalize(l - d); vec2 k = h.xy / h.z + g;
@@ -374,6 +387,7 @@ float glitter(vec3 d, vec2 g, vec3 l, float rough) {
 void main() {
   vec3 d = fromScreen(vUv * 2. - 1.);
   if (d.z >= 0.) { o = vec4(textureLod(uScene, vUv, 0.).rgb, 1.); return; }
+  if (vUv.y < uBank) { o = vec4(0., 0., 0., 1.); return; }
   float t = uEye.z / -d.z;
   vec2 p = uEye.xy + d.xy * t;
   // The headland the audience stands on, seen once the eye has left it.
@@ -386,23 +400,39 @@ void main() {
   }
   float px = t * uLens.x * 2. / uRes.y * (1. + .25 / max(.02, -d.z));
   vec2 g = slope(p + vec2(0., uWater.w), uTime * 1.2, px);
+  // Gusts leave darker, rougher patches between smoother ones.
+  float gust = smoothstep(.3, .75, vnoise(p * vec2(.011, .026) + uTime * .03));
+  g *= mix(.72, 1.18, gust);
   // Waves too small to resolve still stretch reflections towards the viewer.
-  float rough = mix(.07, .15, smoothstep(10., 160., t));
+  float rough = mix(.075, .155, smoothstep(10., 160., t)) * mix(.8, 1.15, gust);
+  float weave = (vnoise(vec2(p.x * .07, p.y * .24 + uTime * .22)) - .5) * .11; // reflections wander sideways too
   vec3 acc = vec3(0.); float wsum = 0., j = hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5;
-  for (int i = 0; i < 10; i++) {
-    float u = (float(i) + .5 + j) / 5. - 1.;
-    vec3 n = normalize(vec3(-g.x * .62 + (hash(vec2(float(i), j * 91.)) - .5) * .012, -g.y - u * rough * 1.7, 1.));
-    float w = exp(-u * u * 1.8);
-    acc += mirror(p, reflect(d, n), uMip) * w; wsum += w;
+  for (int i = 0; i < 12; i++) {
+    float u = (float(i) + .5 + j * .6) / 6. - 1.; u *= .55 + .75 * abs(u);
+    vec3 r = reflect(d, normalize(vec3(-g.x * .8 + weave * (.4 + abs(u)), -g.y - u * rough * 2.7, 1.)));
+    r.z = abs(r.z) + 1e-3;
+    float w = exp(-u * u * 3.2) * (.55 + .75 * abs(float(i) - 5.5) / 5.5);
+    acc += lamps(p, r, uMip + .9 + abs(u)) * w; wsum += w;
   }
-  vec3 refl = acc / wsum;
+  vec3 flat_ = reflect(d, normalize(vec3(-g.x * .5, -g.y * .8, 1.))), wide = reflect(d, normalize(vec3(-g.x * .5, -g.y - rough, 1.)));
+  flat_.z = abs(flat_.z) + 1e-3; wide.z = abs(wide.z) + 1e-3;
+  // The swell tilts whole bands of water towards the lights and away again.
+  float band = vnoise(vec2(p.x * .045 + 3., p.y * .19 + uTime * .16)) * .5 + vnoise(vec2(p.x * .15, p.y * .6 - uTime * .3)) * .32 + vnoise(vec2(p.x * .5, p.y * 2.1 + uTime * .7)) * .18;
+  float under = uWater.x < .5 ? smoothstep(0., .3, -p.y / uWater.z) * smoothstep(0., .8, -p.y / uWater.z + (band - .5) * .75) : 1.; // it frays towards the foot of the show
+  vec3 refl = acc / wsum * mix(1.8, 1.1, uWater.x) * mix(.08, 1.7, smoothstep(.28, .72, band)) * under + mix(skyColor(normalize(flat_)), skyColor(normalize(wide)), .45);
   float cosi = clamp(dot(-d, normalize(vec3(-g, 1.))), 0., 1.);
-  float F = clamp(.03 + .97 * pow(1. - cosi, 4.2), 0., 1.);
+  float F = clamp(.035 + .965 * pow(1. - cosi, 3.9), 0., 1.);
   float alt = degrees(asin(clamp(uSun.z, -1., 1.)));
   vec3 body = mix(vec3(.0004, .0014, .0034), vec3(.012, .042, .062), smoothstep(-10., 2., alt));
   vec3 c = mix(body, refl, F);
   if (uMoon.z > 0.) c += vec3(1., .8, .58) * glitter(d, g, uMoon, .1) * .16 * smoothstep(0., .06, uMoon.z) * (1. - smoothstep(-9., -2., alt));
   if (uSun.z > -.012) c += vec3(1., .43, .14) * glitter(d, g, uSun, .075) * 5. * smoothstep(-.008, .012, uSun.z);
+  // Lights of the squid boats, drawn out over the water.
+  float night = 1. - smoothstep(-15., -5., alt);
+  if (night > 0. && uWater.x < .5) for (int i = 0; i < 6; i++) {
+    float x = (d.x / d.y - boat(i)) / (.0016 + .016 * -d.z) - g.x * 9.;
+    c += vec3(.92, 1., .96) * exp(-x * x) * exp(d.z * 42.) * smoothstep(.3, .75, band) * .13 * night;
+  }
   // Haze where the sea meets the sky.
   c = mix(c, skyColor(normalize(vec3(d.x, d.y, .004))), exp(d.z * 260.) * .85);
   o = vec4(c, 1.);
@@ -441,17 +471,23 @@ vec3 tone(vec3 x) { // filmic curve that lets saturated lights stay coloured
   return hue * t;
 }
 void main() {
-  vec3 c = textureLod(uTex, vUv, 0.).rgb + textureLod(uBloom, vUv, 0.).rgb * .062;
+  vec3 glow = textureLod(uBloom, vUv, 0.).rgb;
+  vec3 c = textureLod(uTex, vUv, 0.).rgb + glow * .066;
   // Sampled outside the branch: inside it, derivatives are undefined along the
   // edge and some GPUs pick a far too coarse mip there, drawing a thin line.
   float y = vUv.y + uShoreBox.y;
   vec4 s = texture(uShore, vec2(vUv.x, 1. - y / uShoreBox.x));
   if (y < uShoreBox.x) {
-    vec3 rim = textureLod(uBloom, vUv + vec2(0., .05), 0.).rgb * .05;
-    c = mix(c, vec3(.0009, .0012, .0026) + rim * s.g + vec3(.05, .02, .01) * uShoreBox.w * s.g, s.a * uShoreBox.z);
+    // People and sand are lit by what hangs over the water in front of them.
+    vec3 lamp = textureLod(uBloom, vUv + vec2(0., .07), 0.).rgb * .055 + textureLod(uBloom, vec2(mix(vUv.x, .5, .25), .5), 0.).rgb * .03 + textureLod(uBloom, vec2(vUv.x, .34), 0.).rgb * .03;
+    vec3 dawn = vec3(.62, .27, .13) * uShoreBox.w;
+    vec3 body = vec3(.0008, .0011, .0024) + dawn * .012 + (min(lamp, vec3(1.6)) + dawn + vec3(.004, .007, .014)) * s.g * s.g * 1.9;
+    body += s.r * (vec3(.20, .24, .34) + min(textureLod(uBloom, vec2(.5, .62), 0.).rgb * .22, vec3(1.4)));
+    c = mix(c, body, s.a * uShoreBox.z);
   }
-  vec2 q = vUv - .5; c *= 1. - dot(q, q) * .55;
+  vec2 q = vUv - .5; c *= 1. - dot(q, q) * .62;
   c = pow(tone(c), vec3(1. / 2.2));
-  c += (hash(gl_FragCoord.xy + fract(uTime) * 91.7) - .5) * .014;
+  c = mix(c, c * c * (3. - 2. * c), .22); // a little more depth in the darks
+  c += (hash(gl_FragCoord.xy + fract(uTime) * 91.7) - .5) * .012;
   o = vec4(c, 1.);
 }`;
