@@ -1,0 +1,13 @@
+{
+  "name": "2027-lights",
+  "version": "1.0.0",
+  "description": "2,027 drones write your wish across the New Year sky. Collision-free by proof, exportable to real hardware.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}

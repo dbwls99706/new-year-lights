@@ -1,0 +1,92 @@
+# 2027 Lights
+
+[한국어](README.ko.md)
+
+**2,027 drones write your wish across the New Year sky, and no two of them can collide.**
+
+![2026 turns into 2027, a red sheep, a wish, and the first sunrise](docs/show.webp)
+
+Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of 2026 to the first sunrise of 2027. Then send the sky to someone as a link: it opens with 2,027 drones on their pads, waiting for them.
+
+No server, no build step, no libraries. The page is not even allowed to send data anywhere (its content security policy blocks it), so a wish lives only inside its link.
+
+## Run it
+
+```sh
+npm start        # http://localhost:2027
+npm test
+```
+
+Node 20 or newer. There is nothing to install. Any static host works too, since the repository is the website.
+
+## One night in a minute
+
+The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean mainland to see the sun on New Year's Day. The camera looks at azimuth 118°, the point where it rises. The sky is the real one for that night, sped up.
+
+| Korean time | In the sky |
+|---|---|
+| 23:59 | 2,027 drones hold 2026 |
+| 00:00 | 2027, with a bell |
+| 01:27 | The moon rises behind a red sheep. 2027 is the year of the red sheep (丁未) |
+| 03:12 | Your wish |
+| 03:50 | Venus rises at magnitude -4.6, three days before its greatest elongation |
+| 07:31 | The drones form a sun, and the real one comes up underneath |
+
+Before midnight the swarm is a countdown clock in your own time zone. If the page is open when the year turns, the show starts by itself.
+
+The bell is synthesised from the measured frequencies of the Divine Bell of King Seongdeok (771). Its partials come in pairs a fraction of a hertz apart, 168.52 and 168.63 Hz for example, and the slow swell you hear is the two drifting in and out of step. In Korean it is called *maengnori*.
+
+## Why they never collide
+
+Drones are interchangeable, so for every pair ask one question: would these two fly less, together, if they swapped destinations? If yes, swap. Repeat until nobody wants to.
+
+Write $p$ for the gap between two drones at the start and $q$ for the gap at the end. When no swap helps (in summed squared distance), $p \cdot q \ge 0$ for every pair. If everyone flies straight on the same clock, the gap moves along the segment from $p$ to $q$, and so
+
+$$\min_{0 \le s \le 1} \lVert (1-s)\,p + s\,q \rVert \;\ge\; \frac{\lVert p \rVert\,\lVert q \rVert}{\sqrt{\lVert p \rVert^2 + \lVert q \rVert^2}} \;\ge\; \frac{d}{\sqrt 2}$$
+
+where $d$ is the spacing both formations keep. With drones 1.5 m apart, nobody ever gets closer than 1.06 m. This is the core of CAPT (Turpin, Michael and Kumar, IJRR 2014).
+
+One thing I did not expect: the proof only needs *pairwise* optimality, not the best assignment overall. Swapping until nobody objects gives the same guarantee, and it is fast enough to replan the whole swarm on every pause in your typing.
+
+| Flight (2,027 drones) | Swapping | Exact solver | Extra cost | Closest pair |
+|---|---|---|---|---|
+| pads to 2026 | 42 ms | 5,963 ms | 0.00% | 1.061 m |
+| 2026 to 2027 | 82 ms | 2,537 ms | 3.37% | 1.070 m |
+| 2027 to sheep | 133 ms | 4,466 ms | 0.36% | 1.211 m |
+| sheep to wish | 87 ms | 5,536 ms | 0.66% | 1.225 m |
+| wish to sun | 67 ms | 6,743 ms | 0.24% | 1.302 m |
+
+Measured in Chromium on a 2-core cloud machine. The exact solver is the reference in `test/exact-solver.js`, checked against brute force.
+
+The page does not just trust the theorem. For each flight it solves the closest approach of all 2,053,351 pairs in closed form. You can also press "Fly it without a plan" to hand out destinations at random and count the wreckage, usually around 1,300 drones.
+
+## Fly it with real drones
+
+Speeds follow a minimum-snap profile, $35s^4 - 84s^5 + 70s^6 - 20s^7$. That is a 7th-order polynomial, which is exactly what a Crazyflie evaluates on board, so straight flights export with nothing approximated. Spins are fitted piecewise to within 2 mm.
+
+The "Fly it with real drones" panel gives you:
+
+- **Crazyswarm2 package** for 6 to 60 Crazyflies: one trajectory CSV per drone, `crazyflies.yaml`, LED cues, and a `fly.py` that uploads and flies it.
+- **Skybrush CSV** of the full 2,027-drone show, for "from zipped CSV" import in Skybrush Studio.
+
+Indoors the planner counts height as less than half its value, and leans the text back 40°, to keep drones out of each other's downwash. With the default 0.4 m gap that guarantees 0.28 m sideways and 0.62 m vertically. Writing "2027" with 24 drones needs about 8 × 3 × 3.5 m and takes 29 seconds.
+
+What has been checked: the files load in Crazyswarm2's own `Trajectory` class and Skybrush's own CSV parser, and replaying them there gives the planned separation and speed. **What has not: nobody has flown this on hardware yet.** Rehearse with `backend:=sim`, then use a net, a spotter and an emergency stop. Outdoor swarms need approval from your aviation authority in most countries.
+
+If you do fly it, please open an issue with a video.
+
+## Where things are
+
+```
+src/planner/      who goes where, timing, the collision proof
+src/formations/   text, the sheep, the sun
+src/render/       WebGL2 sky, sea and lights, and where the stars are
+src/export/       polynomials, Crazyswarm2 and Skybrush packages, zip
+src/app/          interface, sound, sharing, Korean and English
+```
+
+## Credits
+
+Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Planet, moon and sun positions were computed with [astronomy-engine](https://github.com/cosinekitty/astronomy). Bell frequencies: as measured and published by [Seock Hyun Kim](https://koreascience.kr/article/JAKO200556605515110.pdf).
+
+Code is [MIT](LICENSE). Happy New Year.

@@ -1,0 +1,97 @@
+export const LANGS = ['ko', 'en'];
+
+const T = {
+  ko: {
+    title: '2027 Lights - 드론 2,027대가 밤하늘에 쓰는 새해 소원',
+    sound: '소리', soundOn: '소리 켜짐', soundOff: '소리 꺼짐', switchTo: 'English',
+    countdown: '2027년까지 남은 시간', arrived: '2027년이 왔습니다',
+    place: '울산 간절곶 앞바다',
+    wishLabel: '새해 소원', placeholder: '새해 소원을 써보세요',
+    lead: '드론 2,027대가 입력하는 대로 밤하늘에 씁니다.',
+    fly: '쇼 시작하기', planning: '비행 계획 세우는 중',
+    why: '왜 안 부딪히나요?', real: '진짜 드론으로 날리기',
+    skip: '건너뛰기', skipToWish: '소원으로 건너뛰기',
+    closest: '가장 가까운 두 대', limit: '안전 한계', speed: '{n}배속',
+    hits: '부딪힌 드론 {n}대', labSeen: '드론 {n}대', back: '돌아가기',
+    giftFrom: '{from} 님이 밤하늘에 새해 인사를 띄웠습니다.', gift: '누군가 당신에게 새해 인사를 띄웠습니다.',
+    giftHint: '드론 2,027대가 이륙을 기다립니다. 소리를 켜면 더 좋습니다.', open: '하늘 열어보기',
+    doneTitle: '이 하늘을 보내세요', doneNote: '링크를 열면 같은 쇼가 받은 사람을 위해 다시 시작됩니다. 소원은 링크 안에만 담깁니다.',
+    fromLabel: '보내는 사람', fromPlaceholder: '보내는 사람 (선택)',
+    send: '링크 보내기', copy: '링크 복사', copied: '링크를 복사했습니다', copyFailed: '복사가 막혀 있습니다. 아래 링크를 길게 눌러 복사하세요.',
+    video: '영상으로 저장', recording: '촬영 중 {n}%', videoDone: '영상을 저장했습니다', videoFailed: '이 브라우저는 영상 저장을 지원하지 않습니다.',
+    again: '다시 보기', another: '다른 소원 쓰기', reply: '답장 쓰기',
+    close: '닫기', defaultWish: '새해 복 많이 받으세요',
+    shareText: '밤하늘에 새해 인사를 띄웠어요. 열어보세요.',
+    whyTitle: '왜 안 부딪히나요?',
+    why1: '드론은 서로 똑같습니다. 그래서 두 대씩 짝지어 한 가지만 묻습니다. "목적지를 맞바꾸면 둘이 합쳐 더 짧게 날 수 있나?" 그렇다면 바꿉니다. 더 바꿀 짝이 없을 때까지 반복합니다.',
+    why2: '그러면 놀라운 일이 생깁니다. 모두가 같은 박자로 직선 비행만 해도 어떤 두 대도 대형에서 지키는 간격의 71%(1/√2)보다 가까워질 수 없습니다. 피하는 동작이 없는 게 아니라, 피할 일이 없습니다.',
+    whyTry: '점을 끌어보세요. 두 경로가 엇갈리려 하면 목적지가 저절로 바뀝니다.',
+    whyDist: '가장 가까울 때 {d}, 보장 거리 {g}',
+    why3: '쇼 한 편에서 확인하는 짝은 비행마다 2,053,351쌍입니다. 근사가 아니라 한 쌍씩 식으로 풀어 확인합니다.',
+    whyRef: '원리: CAPT (Turpin, Michael, Kumar, IJRR 2014)',
+    chaos: '계획 없이 날려보기', chaosNote: '목적지를 무작위로 나눠주면 어떻게 되는지 보여줍니다.',
+    fix: '다시 제대로 날리기',
+    realTitle: '진짜 드론으로 날리기',
+    real1: '하늘에 그린 비행은 7차 다항식이고, Crazyflie가 기체 안에서 계산하는 형식과 같습니다. 그래서 근사 없이 그대로 내보냅니다.',
+    drones: '드론 수', spacing: '최소 간격', vmax: '최고 속도', words: '쓸 말', unitD: '{n}대', unitM: '{n} m', unitV: '{n} m/s',
+    arena: '필요한 공간', time: '비행 시간', near: '가장 가까운 순간', memory: '궤적 메모리', memoryVal: '{a} / 31 조각',
+    tooFew: '이 글자 수에는 드론이 적어 읽기 어렵습니다. {n}대 이상을 권합니다.', overflow: '궤적이 기체 메모리보다 깁니다. 드론 수를 바꿔보세요.',
+    preview: '하늘에서 미리보기', download: 'Crazyswarm2 파일 받기', downloadBig: '2,027대 전체 쇼 CSV 받기 (Skybrush)', packing: '파일 만드는 중 {n}%', saved: '파일을 저장했습니다',
+    warn: '이 비행 계획은 소프트웨어로만 검증했고, 아직 실제로 날려본 적은 없습니다. 시뮬레이션으로 먼저 확인하고 그물과 비상 정지를 갖춘 뒤에 비행하세요. 야외 군집 비행은 대부분의 나라에서 항공 당국의 승인이 필요합니다.',
+    noGl: '이 브라우저에서는 하늘을 그릴 수 없습니다. 최신 Chrome, Safari, Edge, Firefox에서 열어주세요.',
+    failed: '비행 계획을 세우지 못했습니다. 다시 시도해 주세요.', blank: '드론이 쓸 수 있는 글자를 입력하세요.',
+  },
+  en: {
+    title: '2027 Lights - 2,027 drones write your New Year wish',
+    sound: 'Sound', soundOn: 'Sound on', soundOff: 'Sound off', switchTo: '한국어',
+    countdown: 'Until 2027', arrived: 'It is 2027',
+    place: 'off Ganjeolgot, Korea',
+    wishLabel: 'Your wish', placeholder: 'Write a wish for 2027',
+    lead: '2,027 drones write it across the sky as you type.',
+    fly: 'Start the show', planning: 'Planning the flight',
+    why: 'Why don’t they collide?', real: 'Fly it with real drones',
+    skip: 'Skip', skipToWish: 'Skip to the wish',
+    closest: 'Closest two drones', limit: 'Safe limit', speed: '{n}× speed',
+    hits: '{n} drones collided', labSeen: '{n} drones', back: 'Back',
+    giftFrom: '{from} left you a wish in the night sky.', gift: 'Someone left you a wish in the night sky.',
+    giftHint: '2,027 drones are waiting for take-off. Better with sound.', open: 'Open the sky',
+    doneTitle: 'Send this sky', doneNote: 'Whoever opens the link gets the same show, flown again for them. Your wish lives only inside the link.',
+    fromLabel: 'From', fromPlaceholder: 'From (optional)',
+    send: 'Send link', copy: 'Copy link', copied: 'Link copied', copyFailed: 'Copying is blocked here. Press and hold the link below to copy it.',
+    video: 'Save as video', recording: 'Filming {n}%', videoDone: 'Video saved', videoFailed: 'This browser cannot save video.',
+    again: 'Watch again', another: 'Write another wish', reply: 'Write one back',
+    close: 'Close', defaultWish: 'Happy New Year',
+    shareText: 'I left you a New Year wish in the night sky. Open it.',
+    whyTitle: 'Why don’t they collide?',
+    why1: 'Drones are interchangeable. So for every pair we ask one question: would these two fly less, together, if they swapped destinations? If yes, swap them. Repeat until nobody wants to swap.',
+    why2: 'Then something remarkable happens. Everyone can simply fly a straight line on the same beat, and no two drones can ever get closer than 71% (1/√2) of the gap they keep in formation. They are not dodging each other. There is nothing to dodge.',
+    whyTry: 'Drag the dots. When two paths are about to cross, the destinations swap by themselves.',
+    whyDist: 'Closest {d}, guaranteed {g}',
+    why3: 'Every flight in the show has 2,053,351 pairs. Each one is checked by solving its equation, not by sampling.',
+    whyRef: 'The idea: CAPT (Turpin, Michael, Kumar, IJRR 2014)',
+    chaos: 'Fly it without a plan', chaosNote: 'See what happens when destinations are handed out at random.',
+    fix: 'Fly it properly again',
+    realTitle: 'Fly it with real drones',
+    real1: 'Each flight you see is a 7th-order polynomial, the same form a Crazyflie evaluates on board. So it exports as is, with nothing approximated.',
+    drones: 'Drones', spacing: 'Minimum gap', vmax: 'Top speed', words: 'Words', unitD: '{n}', unitM: '{n} m', unitV: '{n} m/s',
+    arena: 'Space needed', time: 'Flight time', near: 'Closest moment', memory: 'Trajectory memory', memoryVal: '{a} of 31 pieces',
+    tooFew: 'That is too few drones to read this many letters. Try {n} or more.', overflow: 'The path is longer than the drone’s memory. Try a different fleet size.',
+    preview: 'Preview in the sky', download: 'Get Crazyswarm2 files', downloadBig: 'Get the full 2,027-drone show as CSV (Skybrush)', packing: 'Packing {n}%', saved: 'File saved',
+    warn: 'This plan has been checked in software but not yet flown. Rehearse in simulation, then use a net and an emergency stop. In most countries outdoor swarms need approval from the aviation authority.',
+    noGl: 'This browser cannot draw the sky. Please open it in a recent Chrome, Safari, Edge or Firefox.',
+    failed: 'The flight could not be planned. Please try again.', blank: 'Type something the drones can write.',
+  },
+};
+
+export let lang = 'en';
+export const t = (key, vars) => (T[lang][key] ?? T.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars?.[k] ?? '');
+export const keys = (l) => Object.keys(T[l]);
+
+export function setLang(next) {
+  lang = LANGS.includes(next) ? next : 'en';
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll('[data-t-placeholder]')) el.placeholder = t(el.dataset.tPlaceholder);
+  for (const el of document.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel));
+}

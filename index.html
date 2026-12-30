@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<title>2027 Lights - 2,027 drones write your New Year wish</title>
+<meta name="description" content="Type a wish and 2,027 drones write it across the New Year sky, without ever colliding. 소원을 쓰면 드론 2,027대가 새해 밤하늘에 씁니다.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#04060d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="2027 Lights">
+<meta property="og:description" content="Someone may have left you a wish in the night sky. 밤하늘에 새해 인사가 도착했습니다.">
+<meta property="og:image" content="https://dbwls99706.github.io/2027-lights/docs/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/hahmlet.css">
+<link rel="stylesheet" href="fonts/pretendard.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="modulepreload" href="src/app/main.js">
+</head>
+<body data-mode="boot">
+<canvas id="sky" aria-hidden="true"></canvas>
+<p id="live" class="sr" aria-live="polite"></p>
+
+<header>
+  <h1>2027 Lights</h1>
+  <div class="tools">
+    <button id="sound" type="button" class="quiet" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="mute" d="M15.5 9.5l5 5m0-5l-5 5"/></svg><span></span></button>
+    <button id="lang" type="button" class="quiet" data-t="switchTo"></button>
+  </div>
+</header>
+
+<div id="clock" aria-hidden="true"><time></time><span></span></div>
+
+<main>
+  <form id="compose" autocomplete="off">
+    <div class="row">
+      <label class="sr" for="wish" data-t="wishLabel"></label>
+      <input id="wish" type="text" maxlength="40" enterkeyhint="go" spellcheck="false" data-t-placeholder="placeholder">
+      <button id="fly" type="submit" class="solid"><span data-t="fly"></span></button>
+    </div>
+    <div class="under">
+      <p id="lead" data-t="lead"></p>
+      <p class="links"><button type="button" class="link" data-open="why" data-t="why"></button><button type="button" class="link" data-open="real" data-t="real"></button></p>
+    </div>
+  </form>
+
+  <section id="gift">
+    <p class="say"></p>
+    <button id="open" type="button" class="solid" data-t="open"></button>
+    <p class="hint" data-t="giftHint"></p>
+  </section>
+
+  <section id="stage">
+    <div id="meter">
+      <svg viewBox="0 0 180 22" aria-hidden="true"><line id="limit" y1="3" y2="19"/><line id="gap" y1="11" y2="11"/><circle cx="8" cy="11" r="4"/><circle id="other" cy="11" r="4"/></svg>
+      <p><span data-t="closest"></span> <b id="near"></b></p>
+      <p class="soft"><span data-t="limit"></span> <b id="floor"></b></p>
+      <p class="soft" id="rate"></p>
+    </div>
+    <p id="verdict"></p>
+    <button id="skip" type="button" class="quiet"></button>
+    <button id="fix" type="button" class="solid" data-t="fix"></button>
+  </section>
+
+  <section id="done">
+    <blockquote id="letter"><p></p><footer></footer></blockquote>
+    <div class="send">
+      <h2 class="sr" data-t="doneTitle"></h2>
+      <div class="row">
+        <label class="sr" for="from" data-t="fromLabel"></label>
+        <input id="from" type="text" maxlength="16" spellcheck="false" data-t-placeholder="fromPlaceholder">
+        <button id="share" type="button" class="solid"></button>
+      </div>
+      <p class="note" data-t="doneNote"></p>
+      <p id="linkbox"></p>
+    </div>
+    <p class="links"><button id="video" type="button" class="link" data-t="video"></button><button id="again" type="button" class="link" data-t="again"></button><button id="another" type="button" class="link" data-t="another"></button></p>
+  </section>
+</main>
+
+<dialog id="why" aria-labelledby="whyT">
+  <div class="sheet">
+    <h2 id="whyT" data-t="whyTitle"></h2>
+    <p data-t="why1"></p>
+    <canvas id="demo" tabindex="0" role="img" data-t-label="whyTry"></canvas>
+    <p class="cap"><span data-t="whyTry"></span> <b id="demoOut"></b></p>
+    <p data-t="why2"></p>
+    <p data-t="why3"></p>
+    <p class="note" data-t="whyRef"></p>
+    <div class="act"><button id="chaos" type="button" class="solid" data-t="chaos"></button><span class="note" data-t="chaosNote"></span></div>
+    <button type="button" class="quiet x" data-close data-t-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</dialog>
+
+<dialog id="real" aria-labelledby="realT">
+  <div class="sheet">
+    <h2 id="realT" data-t="realTitle"></h2>
+    <p data-t="real1"></p>
+    <form id="lab">
+      <label for="labText" data-t="words"></label><input id="labText" type="text" maxlength="12" value="2027" spellcheck="false">
+      <label for="labN" data-t="drones"></label><span class="slide"><input id="labN" type="range" min="6" max="60" value="24"><output></output></span>
+      <label for="labD" data-t="spacing"></label><span class="slide"><input id="labD" type="range" min="0.3" max="1.5" step="0.05" value="0.4"><output></output></span>
+      <label for="labV" data-t="vmax"></label><span class="slide"><input id="labV" type="range" min="0.3" max="2.5" step="0.1" value="1"><output></output></span>
+    </form>
+    <dl id="facts"></dl>
+    <p id="labNote" role="status"></p>
+    <div class="act"><button id="labFiles" type="button" class="solid" data-t="download"></button><button id="labShow" type="button" class="link" data-t="preview"></button></div>
+    <p><button id="bigFiles" type="button" class="link" data-t="downloadBig"></button></p>
+    <p class="note" data-t="warn"></p>
+    <button type="button" class="quiet x" data-close data-t-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+<noscript>This page needs JavaScript. 자바스크립트를 켜주세요.</noscript>
+<script type="module" src="src/app/main.js"></script>
+</body>
+</html>
