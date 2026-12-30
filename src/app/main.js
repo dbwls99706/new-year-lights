@@ -14,7 +14,7 @@ import { lang, setFleet, setLang, t } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const body = document.body, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const query = new URLSearchParams(location.search);
-const LIVE_RATE = 5, SHOW_RATE = 3, REST_HOUR = -0.012;
+const LIVE_RATE = 4, SHOW_RATE = 3, REST_HOUR = -0.012;
 const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 // ------------------------------------------------------------- the calendar
@@ -552,7 +552,8 @@ async function send() {
 
 function wire() {
   let typing;
-  $('wish').addEventListener('input', () => { words(); clearTimeout(typing); typing = setTimeout(() => { if (mode === 'live') rest(); }, 380); });
+  // Wait for a real pause, and longer on a half-typed syllable, so the sky does not reshuffle at every key.
+  $('wish').addEventListener('input', () => { words(); clearTimeout(typing); typing = setTimeout(() => { if (mode === 'live') rest(); }, /[\u3131-\u318e]$/.test(typed()) ? 1300 : 620); });
   $('compose').addEventListener('submit', (e) => { e.preventDefault(); if (mode !== 'live') return; $('wish').blur(); if (counting) { toast(t('soon')); return; } startShow(typed() || t('defaultWish')); });
   $('open').addEventListener('click', () => { setSound(true); startShow(gift.wish); });
   $('skip').addEventListener('click', () => {

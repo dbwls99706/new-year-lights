@@ -72,8 +72,12 @@ export class Player {
     return { pos, vel, coast: Math.max(0.05, Math.min(0.42, room)), act: { col, norEnd: nor, end: pos } };
   }
 
-  /** Renderer input for the current moment. `shutter` is the exposure in real seconds. */
-  frame(shutter = 0.16) {
+  /**
+   * Renderer input for the current moment. `shutter` is the exposure in real
+   * seconds: just enough to join up frames. Thousands of longer trails at once
+   * are dizzying to watch.
+   */
+  frame(shutter = 0.024) {
     const show = this.show, t = Math.min(this.t, show.duration), seg = this.segmentAt(t), act = show.acts[seg.act];
     // Before the first act the drones are wherever the previous flight left them.
     const prev = seg.act > 0 ? show.acts[seg.act - 1] : show.prevAct || null;

@@ -152,10 +152,12 @@ void main() {
   vec3 eye = vec3(uCam.x, -uCam.y, uCam.z);
   vec4 a = project(now - eye), b = project(was - eye);
   vec2 sa = a.xy / a.w * .5 * uRes, sb = b.xy / b.w * .5 * uRes;
-  vec2 dir = sa - sb; float L = length(dir);
-  dir = L > .01 ? dir / L : vec2(1, 0);
   float w = clamp(uPx * 900. / a.w * .42, uPx * 1.0, uPx * 3.2) * uBig;
   float star = float(gl_InstanceID) == uStar.x ? uStar.y : 0.;
+  // Trails stay short however fast the flight. Only the newcomer gets a comet's tail.
+  vec2 dir = (sa - sb) * (1. + 6. * star); float L = length(dir);
+  dir = L > .01 ? dir / L : vec2(1, 0);
+  L = min(L, w * mix(4., 60., star)); sb = sa - dir * L;
   w *= 1. + 1.5 * star;
   float R = w * 3.4;
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));

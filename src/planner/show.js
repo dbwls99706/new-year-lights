@@ -29,14 +29,14 @@ export function bounds(pos) {
   return b;
 }
 
-/** Share of the half-height a formation may fill; less on phones, for the clock. */
-export const TALL = (view) => (view.aspect < 0.85 ? 0.43 : 0.52);
+/** Share of the screen's height a formation may fill; less on phones, for the clock. */
+export const TALL = (view) => view.tall ?? 0.52;
 
 /**
  * What the audience's lens sees. The camera backs up until the formation fits;
  * the formation is then raised to sit comfortably above the horizon.
  */
-export function frame(pos, view, { fill = 0.74, tall = TALL(view), floor = 12, centre = view.aspect < 0.85 ? 0.2 : 0.24 } = {}) {
+export function frame(pos, view, { fill = 0.74, tall = TALL(view), floor = 12, centre = view.centre ?? 0.24 } = {}) {
   const b = bounds(pos), w = b[1] - b[0], depth = b[3] - b[2], h = b[5] - b[4];
   const wide = Math.max(w, depth * 0.9);
   const distance = Math.max(wide / 2 / (view.t * view.aspect * fill), h / (2 * view.t * tall)) + depth / 2;
@@ -74,28 +74,31 @@ function compose(step, fleet, view) {
   const pos = Float32Array.from(raw.pos);
   const shot = view && !step.camera && step.shape.kind !== 'pads' ? frame(pos, view, step.frame) : null;
   if (shot) for (let i = 2; i < pos.length; i += 3) pos[i] += shot.dz;
-  return { raw, pos, start: moveBy(step.motion, pos, 0), camera: step.camera || (shot ? shot.distance : null) };
+  let motion = step.motion || null;
+  // Where the lens has a ceiling (the clock on a phone), nothing climbs past it.
+  if (motion?.rise && shot && view.crest) motion = { ...motion, rise: Math.min(motion.rise, Math.max(0, (view.crest + view.horizon) * view.t * shot.distance - bounds(pos)[5])) };
+  return { raw, pos, motion, start: moveBy(motion, pos, 0), camera: step.camera || (shot ? shot.distance : null) };
 }
 
 /** Hands every drone its place, given which goal each one flies to. */
 function cast(step, made, goal, fleet) {
-  const { n, vmax, amax } = fleet, { raw, pos } = made;
+  const { n, vmax, amax } = fleet, { raw, pos, motion } = made;
   const act = goal ? reorder({ ...raw, pos }, goal, n) : { ...raw, pos };
   act.id = step.id;
-  act.motion = step.motion || null;
+  act.motion = motion;
   act.hold = step.hold || 0;
   act.camera = made.camera;
-  if (step.motion) {
+  if (motion) {
     let radius = 0;
     for (let i = 0; i < pos.length; i += 3) radius = Math.max(radius, Math.hypot(pos[i], pos[i + 1]));
     act.hold = Math.max(act.hold,
-      step.motion.turn ? spinDuration(step.motion.turn, radius, vmax, amax) : 0,
-      step.motion.rise ? duration(Math.abs(step.motion.rise), vmax, amax) : 0);
+      motion.turn ? spinDuration(motion.turn, radius, vmax, amax) : 0,
+      motion.rise ? duration(Math.abs(motion.rise), vmax, amax) : 0);
   }
-  act.begin = moveBy(step.motion, act.pos, 0);
-  act.end = moveBy(step.motion, act.pos, 1);
+  act.begin = moveBy(motion, act.pos, 0);
+  act.end = moveBy(motion, act.pos, 1);
   if (act.nor) {
-    const spin = step.motion && { ...step.motion, rise: 0 };
+    const spin = motion && { ...motion, rise: 0 };
     act.norBegin = moveBy(spin, act.nor, 0);
     act.norEnd = moveBy(spin, act.nor, 1);
   }

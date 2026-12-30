@@ -100,8 +100,11 @@ export class Renderer {
   /** Lens for the current shape of the window. */
   get view() {
     const aspect = Math.max(0.3, this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight));
-    const portrait = aspect < 0.85;
-    return { aspect, portrait, t: portrait ? 0.6 : 0.43, horizon: portrait ? 0.32 : 0.46 };
+    if (aspect >= 0.85) return { aspect, portrait: false, t: 0.43, horizon: 0.46, tall: 0.52, centre: 0.24 };
+    // On a phone the controls stand on the rocks. The shorter the screen, the
+    // higher the shore has to be for the words to stay off the bright water.
+    const sea = Math.min(0.41, Math.max(0.34, 290 / Math.max(1, this.canvas.clientHeight))), k = (sea - 0.34) / 0.07;
+    return { aspect, portrait: true, t: 0.6, horizon: 1 - 2 * sea, tall: 0.43 - 0.07 * k, centre: 0.2 + 0.05 * k, crest: 0.6 };
   }
 
   resize() {
@@ -123,11 +126,11 @@ export class Renderer {
 
   /** The shoreline only depends on the shape of the window. */
   drawPeople() {
-    const gl = this.gl, view = this.view, key = `${view.portrait}/${view.aspect.toFixed(3)}`;
+    const gl = this.gl, view = this.view, key = `${view.portrait}/${view.aspect.toFixed(3)}/${view.horizon.toFixed(3)}`;
     if (key === this.shoreKey) return;
     this.shoreKey = key;
     // Keep people the same height on screen whatever the width of the window.
-    const tall = view.portrait ? 0.37 : 0.355, sh = view.portrait ? 720 : 420;
+    const tall = view.portrait ? (0.37 * (1 - view.horizon)) / 0.68 : 0.355, sh = view.portrait ? 720 : 420;
     const sw = Math.min(2048, Math.round((sh / tall) * view.aspect));
     this.shoreHeight = tall;
     gl.bindTexture(gl.TEXTURE_2D, this.shore);
