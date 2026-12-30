@@ -42,7 +42,9 @@ Node 20 이상이면 됩니다. 설치할 패키지는 없습니다. 저장소�
 
 두 드론의 처음 간격을 $p$, 마지막 간격을 $q$라고 합시다. (거리 제곱합 기준으로) 바꿔서 이득인 짝이 없으면 모든 짝이 $p \cdot q \ge 0$을 만족합니다. 모두 같은 박자로 직선 비행을 하면 간격은 $p$에서 $q$로 가는 선분 위를 움직이고, 따라서
 
-$$\min_{0 \le s \le 1} \lVert (1-s)\,p + s\,q \rVert \;\ge\; \frac{\lVert p \rVert\,\lVert q \rVert}{\sqrt{\lVert p \rVert^2 + \lVert q \rVert^2}} \;\ge\; \frac{d}{\sqrt 2}$$
+```math
+\min_{0 \le s \le 1} \lVert (1-s) p + s q \rVert  \ge  \frac{\lVert p \rVert \lVert q \rVert}{\sqrt{\lVert p \rVert^2 + \lVert q \rVert^2}}  \ge  \frac{d}{\sqrt 2}
+```
 
 $d$는 두 대형이 지키는 간격입니다. 1.5m 간격이면 누구도 1.06m보다 가까워지지 않습니다. CAPT(Turpin, Michael, Kumar, IJRR 2014)의 핵심 아이디어입니다.
 

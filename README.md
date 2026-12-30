@@ -42,7 +42,9 @@ Drones are interchangeable, so for every pair ask one question: would these two 
 
 Write $p$ for the gap between two drones at the start and $q$ for the gap at the end. When no swap helps (in summed squared distance), $p \cdot q \ge 0$ for every pair. If everyone flies straight on the same clock, the gap moves along the segment from $p$ to $q$, and so
 
-$$\min_{0 \le s \le 1} \lVert (1-s)\,p + s\,q \rVert \;\ge\; \frac{\lVert p \rVert\,\lVert q \rVert}{\sqrt{\lVert p \rVert^2 + \lVert q \rVert^2}} \;\ge\; \frac{d}{\sqrt 2}$$
+```math
+\min_{0 \le s \le 1} \lVert (1-s) p + s q \rVert  \ge  \frac{\lVert p \rVert \lVert q \rVert}{\sqrt{\lVert p \rVert^2 + \lVert q \rVert^2}}  \ge  \frac{d}{\sqrt 2}
+```
 
 where $d$ is the spacing both formations keep. With drones 1.5 m apart, nobody ever gets closer than 1.06 m. This is the core of CAPT (Turpin, Michael and Kumar, IJRR 2014).
 
