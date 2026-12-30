@@ -8,7 +8,7 @@ const T = {
     joined: '{n}번째 드론이 합류했습니다', soon: '곧 자정입니다. 새해가 되면 이 소원을 씁니다.',
     place: '울산 간절곶 앞바다',
     wishLabel: '새해 소원', placeholder: '새해 소원을 써보세요',
-    lead: '입력하는 대로 드론 {n}대가 씁니다. 드론을 누르면 탈 수 있습니다.',
+    lead: '드론 {n}대가 씁니다. 눌러서 타보세요.',
     fly: '쇼 시작하기', planning: '비행 계획 세우는 중',
     board: '드론에 타기', aboard: '{n}번 드론에 탔습니다', boardThis: '{n}번 드론에 타기', hop: '다른 드론으로', alight: '내리기',
     beside: '바로 옆 드론', pace: '속도', height: '고도', lookRound: '끌어서 둘러보고, 다른 드론을 누르면 옮겨 탑니다.',
