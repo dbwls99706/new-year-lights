@@ -319,8 +319,10 @@ vec3 tone(vec3 x) { // filmic curve that lets saturated lights stay coloured
 }
 void main() {
   vec3 c = textureLod(uTex, vUv, 0.).rgb + textureLod(uBloom, vUv, 0.).rgb * .062;
+  // Sampled outside the branch: inside it, derivatives are undefined along the
+  // edge and some GPUs pick a far too coarse mip there, drawing a thin line.
+  vec4 s = texture(uShore, vec2((vUv.x - .5) * uShoreBox.y + .5, 1. - vUv.y / uShoreBox.x));
   if (vUv.y < uShoreBox.x) {
-    vec4 s = texture(uShore, vec2((vUv.x - .5) * uShoreBox.y + .5, 1. - vUv.y / uShoreBox.x));
     vec3 rim = textureLod(uBloom, vUv + vec2(0., .05), 0.).rgb * .05;
     c = mix(c, vec3(.0009, .0012, .0026) + rim * s.g + vec3(.05, .02, .01) * uShoreBox.w * s.g, s.a * uShoreBox.z);
   }
