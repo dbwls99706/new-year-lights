@@ -54,13 +54,13 @@ Node 20 이상이면 됩니다. 설치할 패키지는 없습니다. 저장소�
 | 시각 | 하늘 |
 |---|---|
 | 23:59 | 드론 2,027대가 2026을 그리고 있다 |
-| 00:00 | 2027 |
+| 00:00 | 2027, 불꽃과 종소리 |
 | 01:27 | 붉은 양 뒤로 달이 뜬다. 2027년은 정미년, 붉은 양의 해다 |
 | 03:12 | 당신의 소원 |
 | 03:50 | 금성이 뜬다. -4.6등급, 서방최대이각 사흘 전이다 |
 | 07:31 | 드론이 해를 만들고, 그 아래로 진짜 해가 나온다 |
 
-음악은 없습니다. 소리를 켜면 겨울 바다의 파도와, 멀리서 사람들이 나직하게 이야기하는 소리만 들립니다.
+음악은 없습니다. 소리를 켜면 겨울 바다의 파도, 멀리서 사람들이 나직하게 이야기하는 소리, 드론 프로펠러 소리가 잔잔하게 깔립니다. 해가 바뀌면 불꽃이 터지고 종이 세 번 울립니다. 종소리는 성덕대왕신종을 실제로 잰 주파수로 합성했습니다.
 
 ## 왜 안 부딪히나
 
@@ -125,7 +125,7 @@ src/app/          화면, 소리, 공유, 한국어와 영어
 
 ## 출처
 
-글꼴: [함렛](https://github.com/hyper-type/hahmlet), [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). 별: XHIP / Hipparcos, [d3-celestial](https://github.com/ofrohn/d3-celestial) 경유 (BSD-3-Clause). 해, 달, 행성은 Paul Schlyter의 [간이 궤도 계산법](https://stjarnhimlen.se/comp/ppcomp.html)을 따랐고 [astronomy-engine](https://github.com/cosinekitty/astronomy)과 대조했습니다. 파도 소리: Luftrum의 [oceanwavescrushing](https://freesound.org/people/Luftrum/sounds/48412/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), 저음과 잡음을 걷어내고 반복되게 편집했습니다. 사람들 소리: stephan의 [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) (퍼블릭 도메인), 겹쳐서 편집했습니다.
+글꼴: [함렛](https://github.com/hyper-type/hahmlet), [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). 별: XHIP / Hipparcos, [d3-celestial](https://github.com/ofrohn/d3-celestial) 경유 (BSD-3-Clause). 해, 달, 행성은 Paul Schlyter의 [간이 궤도 계산법](https://stjarnhimlen.se/comp/ppcomp.html)을 따랐고 [astronomy-engine](https://github.com/cosinekitty/astronomy)과 대조했습니다. 파도 소리: Luftrum의 [oceanwavescrushing](https://freesound.org/people/Luftrum/sounds/48412/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), 저음과 잡음을 걷어내고 반복되게 편집했습니다. 사람들 소리: stephan의 [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) (퍼블릭 도메인), 겹쳐서 편집했습니다. 불꽃 소리: rubberduck의 [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) (CC0), 멀리서 들리도록 편집했습니다. 종소리 주파수: [김석현의 측정 논문](https://koreascience.kr/article/JAKO200556605515110.pdf).
 
 2028년은 원숭이해인데 드론들이 아직 원숭이를 그릴 줄 모릅니다. 가르칠 시간이 1년 있습니다. `src/planner/programme.js`의 `ANIMALS`를 보면 됩니다.
 

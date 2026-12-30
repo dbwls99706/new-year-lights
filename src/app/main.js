@@ -395,7 +395,7 @@ function schedule() {
 
   cues = [];
   const cue = (time, run) => { if (time !== null && time > t0) cues.push({ t: time, run }); };
-  cue(at('year') === null ? null : at('year') - 0.1, () => { sound.stir(1.4); sweepAt = now; volley(show.steps[0]?.hold > 20 ? GRAND : FIRST); });
+  cue(at('year') === null ? null : at('year') - 0.1, () => { sound.bell(); sound.stir(1.4); sweepAt = now; volley(show.steps[0]?.hold > 20 ? GRAND : FIRST); });
   cue(at('wish') === null ? null : at('wish') - 0.1, () => { sound.stir(0.7); sweepAt = now; say(wish); volley(show.steps[0]?.id === 'wish' && gift ? FIRST : SECOND); });
   if (sun !== null) {
     let a = sun, b = show.duration;
@@ -417,6 +417,7 @@ function volley(list) {
   const D = player.lens, v = renderer.view, half = v.t * v.aspect * D, size = D * v.t * 1.5 * Math.min(1, v.aspect * 1.25);
   list.forEach(([dt, x, z, r, hue, kind], i) => {
     sparks.push({ born: now + dt, at: [x * half, 30, (v.horizon + z * 0.72) * v.t * D], radius: r * size, seed: (i * 7.31 + now) % 97, kind, a: HUES[hue][0], b: HUES[hue][1] });
+    sound.firework(dt, x, r * 2, kind === 0 && i % 3 === 1);
   });
 }
 
@@ -443,7 +444,7 @@ function chaos() {
   $('fix').onclick = () => { if (!typed()) $('wish').value = text; setMode('live'); rest(); };
 }
 
-/** Sees to whatever has just hit something: noises, the tally, and whoever was on board. */
+/** Sees to whatever has just hit something: the tally, and whoever was on board. */
 let sunk = 0;
 function aftermath(dt, w) {
   w.advance(player.t);
@@ -531,6 +532,7 @@ function watch() {
 
 function draw(dt = 0) {
   const s = { hour, time: now, distance: player.pads, sway: 0 };
+  let effort = 0; // how hard the propellers work
   if (player.show) {
     const f = player.frame(), v = renderer.view, D = f.distance, half = v.t * v.aspect * D, w = player.show.wreck;
     if (w) { w.fill(player.t, 0.024 * player.rate * pace); s.debris = Object.assign(w.debris, { clock: player.t }); }
@@ -548,6 +550,7 @@ function draw(dt = 0) {
       sweep: x > 0 && x < 1 && !f.flight ? [(x * 2.6 - 1.3) * half, half * 0.17, calm ? 0 : 1] : [0, 1, 0],
       sparks: sparks.filter((b) => now >= b.born).map((b) => ({ ...b, age: now - b.born })),
     });
+    if (f.flight) effort = Math.min(1, (4 * f.u * (1 - f.u)) ** 1.5) * (w ? 1 - w.down / w.n : 1);
     aboard(dt, s, f, v);
     if (mode === 'show') {
       meter(player.closest(f), f.flight?.guaranteed ?? player.show.fleet.spacing / Math.SQRT2);
@@ -559,6 +562,7 @@ function draw(dt = 0) {
     }
   }
   renderer.render(s);
+  sound.update(ride.on ? Math.min(1, 0.45 + ride.stats.speed / 16) : effort);
   tag();
 }
 

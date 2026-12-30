@@ -54,13 +54,13 @@ The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean m
 | Korean time | In the sky |
 |---|---|
 | 23:59 | 2,027 drones hold 2026 |
-| 00:00 | 2027 |
+| 00:00 | 2027, with fireworks and a bell |
 | 01:27 | The moon rises behind a red sheep. 2027 is the year of the red sheep (丁未) |
 | 03:12 | Your wish |
 | 03:50 | Venus rises at magnitude -4.6, three days before its greatest elongation |
 | 07:31 | The drones form a sun, and the real one comes up underneath |
 
-There is no music. Turn the sound on for waves on a winter shore and people talking quietly, too far off to follow.
+There is no music. Turn the sound on for waves on a winter shore, people talking quietly too far off to follow, and the hush of the propellers. When the year turns, a bell rings three times under the fireworks. It is synthesised from the measured frequencies of the Divine Bell of King Seongdeok, cast in 771.
 
 ## Why they never collide
 
@@ -125,7 +125,7 @@ src/app/          interface, sound, sharing, Korean and English
 
 ## Credits
 
-Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Sun, moon and planets follow Paul Schlyter's [low-precision orbits](https://stjarnhimlen.se/comp/ppcomp.html), checked against [astronomy-engine](https://github.com/cosinekitty/astronomy). Waves: [oceanwavescrushing](https://freesound.org/people/Luftrum/sounds/48412/) by Luftrum ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cleaned up and looped. Voices: [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) by stephan (public domain), layered.
+Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Sun, moon and planets follow Paul Schlyter's [low-precision orbits](https://stjarnhimlen.se/comp/ppcomp.html), checked against [astronomy-engine](https://github.com/cosinekitty/astronomy). Waves: [oceanwavescrushing](https://freesound.org/people/Luftrum/sounds/48412/) by Luftrum ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cleaned up and looped. Voices: [Restaurant Ambiance](https://soundbible.com/1664-Restaurant-Ambiance.html) by stephan (public domain), layered. Fireworks: [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) by rubberduck (CC0), moved out over the water. Bell frequencies: [Seock Hyun Kim's measurements](https://koreascience.kr/article/JAKO200556605515110.pdf).
 
 2028 is the year of the monkey, and the drones do not know how to draw one yet. There is a year to teach them: see `ANIMALS` in `src/planner/programme.js`.
 
