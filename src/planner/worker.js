@@ -1,8 +1,8 @@
-// Planning runs off the main thread so the sky never stutters.
-import { buildShape, planShow, planStep } from './show.js';
+// Planning runs off the main thread so the sky never stutters. The worker keeps
+// no memory of the drones: every request says where they are and how they move.
+import { buildShape, planFrom, planShow } from './show.js';
 
-let current = null; // where the drones are once the last flight has landed
-const built = new Map(); // formations that never change: 2026, 2027, sheep, sun
+const built = new Map(); // formations that never change: the years, the animal, the sun
 
 function prepare(step, fleet) {
   if (!step.key) return step;
@@ -12,26 +12,19 @@ function prepare(step, fleet) {
 }
 
 self.onmessage = ({ data }) => {
-  const { cmd, id, fleet, view } = data;
-  const t0 = performance.now();
+  const { cmd, id, fleet, view, state } = data;
   try {
     if (cmd === 'warm') {
       data.steps.forEach((s) => prepare(s, fleet));
       self.postMessage({ id, ok: true });
     } else if (cmd === 'fly') {
-      const from = data.fresh ? null : data.from || current;
-      const planned = planStep(from, prepare(data.step, fleet), fleet, view, { random: data.random });
-      if (!planned) { self.postMessage({ id, ok: false }); return; }
-      current = Float32Array.from(planned.act.end);
-      self.postMessage({ id, ok: true, from: from && Float32Array.from(from), ...planned, ms: performance.now() - t0 });
+      const planned = planFrom(state, prepare(data.step, fleet), fleet, view, { random: data.random });
+      self.postMessage(planned ? { id, ok: true, from: state?.pos || null, ...planned } : { id, ok: false });
     } else if (cmd === 'show') {
-      const steps = data.steps.map((s) => prepare(s, fleet));
-      const from = data.fresh ? null : data.from || current;
-      const show = planShow(steps, fleet, view, from, (k, of) => self.postMessage({ id, progress: k / of }));
-      if (!data.dry) current = Float32Array.from(show.acts.at(-1).end);
-      self.postMessage({ id, ok: true, show, ms: performance.now() - t0 });
+      const show = planShow(data.steps.map((s) => prepare(s, fleet)), fleet, view, state, (k, of) => self.postMessage({ id, progress: k / of }));
+      self.postMessage({ id, ok: true, show });
     }
   } catch (error) {
-    self.postMessage({ id, ok: false, error: String(error && error.stack || error) });
+    self.postMessage({ id, ok: false, error: String((error && error.stack) || error) });
   }
 };

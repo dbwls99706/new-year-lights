@@ -36,6 +36,26 @@ export function minSpacing(a, n, kz = 1) {
   return Math.sqrt(m);
 }
 
+/** Smallest pairwise distance, by buckets. For checks along curved paths. */
+export function nearestPair(p, n, reach, kz = 1) {
+  const cells = new Map(), key = (x, y, z) => (x + 4096) * 67108864 + (y + 4096) * 8192 + (z + 4096);
+  let m = reach * reach;
+  for (let i = 0; i < n; i++) {
+    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2] * kz;
+    const cx = Math.floor(x / reach), cy = Math.floor(y / reach), cz = Math.floor(z / reach);
+    for (let a = cx - 1; a <= cx + 1; a++) for (let b = cy - 1; b <= cy + 1; b++) for (let c = cz - 1; c <= cz + 1; c++) {
+      const cell = cells.get(key(a, b, c));
+      if (cell) for (const j of cell) {
+        const d = (p[j * 3] - x) ** 2 + (p[j * 3 + 1] - y) ** 2 + (p[j * 3 + 2] * kz - z) ** 2;
+        if (d < m) m = d;
+      }
+    }
+    const k = key(cx, cy, cz), own = cells.get(k);
+    if (own) own.push(i); else cells.set(k, [i]);
+  }
+  return Math.sqrt(m);
+}
+
 /**
  * Checks every pair of drones over a whole transition a[i] -> b[i].
  * Returns the exact closest approach plus a sampled min-separation curve.

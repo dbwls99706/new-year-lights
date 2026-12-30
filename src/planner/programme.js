@@ -1,4 +1,4 @@
-// What the show consists of.
+// What the show consists of, for any year.
 
 /**
  * An indoor Crazyflie fleet. Height counts for 1/2.2, so the guaranteed
@@ -7,15 +7,23 @@
  */
 export const LAB = { n: 24, spacing: 0.4, vmax: 1, amax: 1.5, kz: 1 / 2.2, lean: (40 * Math.PI) / 180 };
 
-/** The New Year show around one wish. Durations in show seconds. */
-export function newYearSteps({ from, year26, year27, wish, fresh }) {
+/** Zodiac animals the drones know how to draw. 2028 will want a monkey. */
+export const ANIMALS = {
+  2027: { id: 'animal', key: 'sheep', shape: { kind: 'sheep', grow: 1.35 }, motion: { from: 0.42, turn: -4.4 }, frame: { tall: 0.44, centre: 0.19 } },
+};
+
+/**
+ * The New Year show around one wish. Durations in show seconds.
+ * `masks` = { before, year, wish }; without `before` it starts at midnight.
+ */
+export function newYearSteps({ year, masks, fresh }) {
   const steps = [];
-  if (fresh || !from) steps.push({ id: 'pads', key: 'pads', shape: { kind: 'pads' }, hold: 3 });
+  if (fresh) steps.push({ id: 'pads', key: 'pads', shape: { kind: 'pads' }, hold: 3 });
+  if (masks.before) steps.push({ id: 'before', key: masks.before.key, shape: { kind: 'mask', mask: masks.before, palette: 'old' }, hold: 5 });
+  steps.push({ id: 'year', key: masks.year.key, shape: { kind: 'mask', mask: masks.year, palette: 'gold' }, hold: 17 });
+  if (ANIMALS[year]) steps.push(ANIMALS[year]);
   steps.push(
-    { id: '2026', key: year26.key, shape: { kind: 'mask', mask: year26, palette: 'old' }, hold: 5 },
-    { id: '2027', key: year27.key, shape: { kind: 'mask', mask: year27, palette: 'gold' }, hold: 17 },
-    { id: 'sheep', key: 'sheep', shape: { kind: 'sheep', grow: 1.35 }, motion: { from: 0.42, turn: -4.4 }, frame: { tall: 0.44, centre: 0.19 } },
-    { id: 'wish', shape: { kind: 'mask', mask: wish, palette: 'wish' }, hold: 27 },
+    { id: 'wish', shape: { kind: 'mask', mask: masks.wish, palette: 'wish' }, hold: 27 },
     { id: 'sun', key: 'sun', shape: { kind: 'sun', grow: 1.45 }, motion: { turn: 1.4, rise: 34 }, hold: 30, frame: { centre: -0.02, floor: 5, tall: 0.42 } },
   );
   return steps;

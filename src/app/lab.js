@@ -42,7 +42,7 @@ export class Lab {
     if (version !== this.version) return;
     if (!mask) { $('facts').textContent = ''; $('labNote').textContent = t('blank'); return; }
     try {
-      const { show } = await this.planner.ask({ cmd: 'show', dry: true, fresh: true, fleet, view: null, steps: labSteps([mask], fleet) });
+      const { show } = await this.planner.ask({ cmd: 'show', state: null, fleet, view: null, steps: labSteps([mask], fleet) });
       if (version !== this.version) return;
       this.show = show; this.facts();
     } catch { if (version === this.version) $('labNote').textContent = t('failed'); }
@@ -63,7 +63,7 @@ export class Lab {
 
   async download() {
     if (!this.show) return;
-    save(await crazyswarmPackage(this.show, this.text), '2027-lights-crazyswarm2.zip');
+    save(await crazyswarmPackage(this.show, this.text), 'new-year-lights-crazyswarm2.zip');
     this.toast(t('saved'));
   }
 
@@ -73,7 +73,7 @@ export class Lab {
     try {
       const show = await this.fullShow();
       const blob = await skybrushPackage(show, 4, (p) => { b.textContent = t('packing', { n: Math.round(p * 100) }); });
-      save(blob, '2027-lights-skybrush-csv.zip'); this.toast(t('saved'));
+      save(blob, 'new-year-lights-skybrush-csv.zip'); this.toast(t('saved'));
     } catch { this.toast(t('failed')); }
     b.disabled = false; b.textContent = t('downloadBig');
   }

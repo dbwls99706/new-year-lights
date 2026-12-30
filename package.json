@@ -1,7 +1,7 @@
 {
-  "name": "2027-lights",
-  "version": "1.0.0",
-  "description": "2,027 drones write your wish across the New Year sky. Collision-free by proof, exportable to real hardware.",
+  "name": "new-year-lights",
+  "version": "1.1.0",
+  "description": "As many drones as the year write your wish across the New Year sky. Collision-free by proof, exportable to real hardware.",
   "type": "module",
   "private": true,
   "license": "MIT",

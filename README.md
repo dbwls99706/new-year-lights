@@ -1,14 +1,22 @@
-# 2027 Lights
+# New Year Lights
 
 [한국어](README.ko.md)
 
-**2,027 drones write your wish across the New Year sky, and no two of them can collide.**
+**As many drones as the year write your wish across the New Year sky, and no two of them can collide.**
 
-**Open the sky: https://dbwls99706.github.io/2027-lights/**
+**Open the sky: https://dbwls99706.github.io/new-year-lights/**
 
-![2026 turns into 2027, a red sheep, a wish, and the first sunrise](docs/show.webp)
+![The drones count down to 2027, draw a red sheep, a wish and the first sunrise, then one more drone joins and they wait for 2028](docs/show.webp)
 
-Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of 2026 to the first sunrise of 2027. Then send the sky to someone as a link: it opens with 2,027 drones on their pads, waiting for them.
+Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of the old year to the first sunrise of the new one. Then send the sky to someone as a link: it opens with the drones on their pads, waiting for them.
+
+## One more every year
+
+While we wait for 2027 there are 2,027 drones, and they are the countdown clock. In your own time zone, they count the last ten seconds themselves and finish drawing 2027 as midnight strikes.
+
+When the sun has risen, one more drone comes up out of the sea and joins them. Now there are 2,028, and they start waiting for 2028.
+
+To rehearse any moment, add a local time to the address: `?now=2026-12-31T23:59:40`.
 
 No server, no build step, no libraries. The page is not even allowed to send data anywhere (its content security policy blocks it), so a wish lives only inside its link.
 
@@ -23,7 +31,7 @@ Node 20 or newer. There is nothing to install. Any static host works too, since 
 
 ## One night in a minute
 
-The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean mainland to see the sun on New Year's Day. The camera looks at azimuth 118°, the point where it rises. The sky is the real one for that night, sped up.
+The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean mainland to see the sun on New Year's Day. The camera looks at azimuth 118°, the point where it rises. The sky is the real one for that night, sped up, and it is worked out for whichever year is being greeted. This is 1 January 2027:
 
 | Korean time | In the sky |
 |---|---|
@@ -33,8 +41,6 @@ The show is set off Ganjeolgot in Ulsan, one of the first places on the Korean m
 | 03:12 | Your wish |
 | 03:50 | Venus rises at magnitude -4.6, three days before its greatest elongation |
 | 07:31 | The drones form a sun, and the real one comes up underneath |
-
-Before midnight the swarm is a countdown clock in your own time zone. If the page is open when the year turns, the show starts by itself.
 
 The bell is synthesised from the measured frequencies of the Divine Bell of King Seongdeok (771). Its partials come in pairs a fraction of a hertz apart, 168.52 and 168.63 Hz for example, and the slow swell you hear is the two drifting in and out of step. In Korean it is called *maengnori*.
 
@@ -62,7 +68,17 @@ One thing I did not expect: the proof only needs *pairwise* optimality, not the 
 
 Measured in Chromium on a 2-core cloud machine. The exact solver is the reference in `test/exact-solver.js`, checked against brute force.
 
-The page does not just trust the theorem. For each flight it solves the closest approach of all 2,053,351 pairs in closed form. You can also press "Fly it without a plan" to hand out destinations at random and count the wreckage, usually around 1,300 drones.
+The page does not just trust the theorem. For each straight flight it solves the closest approach of all 2,053,351 pairs in closed form. You can also press "Fly it without a plan" to hand out destinations at random and count the wreckage, usually around 1,300 drones.
+
+### Changing course mid-air
+
+Keep typing, or move on to the wish while the drones are still flying, and nobody stops first. Each drone coasts along its present velocity while its path bends to the new goal:
+
+```math
+x(t) = (1 - s(t)) \left(P + V\tau\,(1 - e^{-t/\tau})\right) + s(t)\, G
+```
+
+Those paths are curves, so the straight-line proof does not cover them. Separation is measured along the way instead. If a bend would bring two drones too close, the swarm glides to a halt before it turns. Over the 15 diversions in the tests, from every stage of the show, the closest approach was 0.99 m between airframes about half a metre across.
 
 ## Fly it with real drones
 
@@ -71,7 +87,7 @@ Speeds follow a minimum-snap profile, $35s^4 - 84s^5 + 70s^6 - 20s^7$. That is a
 The "Fly it with real drones" panel gives you:
 
 - **Crazyswarm2 package** for 6 to 60 Crazyflies: one trajectory CSV per drone, `crazyflies.yaml`, LED cues, and a `fly.py` that uploads and flies it.
-- **Skybrush CSV** of the full 2,027-drone show, for "from zipped CSV" import in Skybrush Studio.
+- **Skybrush CSV** of the full show, for "from zipped CSV" import in Skybrush Studio.
 
 Indoors the planner counts height as less than half its value, and leans the text back 40°, to keep drones out of each other's downwash. With the default 0.4 m gap that guarantees 0.28 m sideways and 0.62 m vertically. Writing "2027" with 24 drones needs about 8 × 3 × 3.5 m and takes 29 seconds.
 
@@ -91,6 +107,8 @@ src/app/          interface, sound, sharing, Korean and English
 
 ## Credits
 
-Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Planet, moon and sun positions were computed with [astronomy-engine](https://github.com/cosinekitty/astronomy). Bell frequencies: as measured and published by [Seock Hyun Kim](https://koreascience.kr/article/JAKO200556605515110.pdf).
+Type: [Hahmlet](https://github.com/hyper-type/hahmlet) and [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1). Stars: XHIP / Hipparcos via [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause). Sun, moon and planets follow Paul Schlyter's [low-precision orbits](https://stjarnhimlen.se/comp/ppcomp.html), checked against [astronomy-engine](https://github.com/cosinekitty/astronomy). Bell frequencies: as measured and published by [Seock Hyun Kim](https://koreascience.kr/article/JAKO200556605515110.pdf).
+
+2028 is the year of the monkey, and the drones do not know how to draw one yet. There is a year to teach them: see `ANIMALS` in `src/planner/programme.js`.
 
 Code is [MIT](LICENSE). Happy New Year.

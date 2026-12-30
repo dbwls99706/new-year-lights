@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { assign, assignRandomly } from '../src/planner/assign.js';
 import { certify, minSpacing } from '../src/planner/certificate.js';
 import { beta, dBeta, ddBeta, PEAK_A, PEAK_V } from '../src/planner/timing.js';
-import { OUTDOOR, planShow, positionsAt } from '../src/planner/show.js';
+import { outdoor, planShow, positionsAt } from '../src/planner/show.js';
 import { sheep, sun } from '../src/formations/shapes.js';
 import { solveAssignment, squaredCosts } from './exact-solver.js';
 import { pick, scatter, testMask } from './helpers.js';
 
-const N = 2027;
+const N = 2027, OUTDOOR = outdoor(N);
 
 test('2027 is prime, so no launch grid is ever full', () => {
   for (let k = 2; k * k <= N; k++) assert.notEqual(N % k, 0);

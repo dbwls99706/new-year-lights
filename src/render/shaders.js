@@ -83,7 +83,7 @@ void main() {
   // Sun.
   float s = degrees(acos(clamp(dot(d, uSun), -1., 1.)));
   c += vec3(1., .74, .38) * 34. * smoothstep(.62, .52, s) * smoothstep(-.004, .004, d.z);
-  // Moon, 41 percent lit, a little larger than life.
+  // Moon, lit from where the sun is, a little larger than life.
   float m = degrees(acos(clamp(dot(d, uMoon), -1., 1.)));
   if (m < 6. && uMoon.z > 0.) {
     vec3 mx = normalize(cross(uMoon, vec3(0, 0, 1))), my = cross(mx, uMoon);
@@ -131,28 +131,32 @@ export const DRONE_VS = `${HEAD}${LENS}
 layout(location=0) in vec3 aFrom;  layout(location=1) in vec3 aTo;
 layout(location=2) in vec3 aColA;  layout(location=3) in vec3 aColB;
 layout(location=4) in vec3 aNorA;  layout(location=5) in vec3 aNorB;
-layout(location=6) in float aFlag;
+layout(location=6) in float aFlag; layout(location=7) in vec3 aGoal;
 uniform vec4 uMove;      // angle and lift now, angle and lift a moment ago
 uniform vec4 uBeta;      // progress now, progress a moment ago, holding?, fade
 uniform vec3 uSweep;     // centre, width, strength of the light sweep
 uniform vec2 uRes; uniform float uPx; uniform float uDawn; uniform float uTime; uniform float uDim;
 uniform float uAlarm; uniform float uBig;
+uniform vec2 uTurn;      // redirected flight: how far the path has bent, now and a moment ago
+uniform vec2 uStar;      // the drone that has just joined, and how brightly it burns
 out vec2 vP; out float vL; out vec3 vC; out float vHit;
 vec3 turn(vec3 p, float a, float dz) { float c = cos(a), s = sin(a); return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z + dz); }
-vec3 place(float beta, float a, float dz) { return uBeta.z > .5 ? turn(aTo, a, dz) : mix(aFrom, aTo, beta); }
+vec3 place(float beta, float a, float dz, float bend) { return uBeta.z > .5 ? turn(aTo, a, dz) : mix(mix(aFrom, aTo, beta), aGoal, bend); }
 float facing(vec3 n, vec3 p, float a) {
   if (dot(n, n) < .25) return 1.;
   vec3 m = turn(n, a, 0.);
   return mix(.035, 1., smoothstep(-.12, .42, dot(m, normalize(vec3(uCam.x, -uCam.y, uCam.z) - p))));
 }
 void main() {
-  vec3 now = place(uBeta.x, uMove.x, uMove.y), was = place(uBeta.y, uMove.z, uMove.w);
+  vec3 now = place(uBeta.x, uMove.x, uMove.y, max(uTurn.x, 0.)), was = place(uBeta.y, uMove.z, uMove.w, max(uTurn.y, 0.));
   vec3 eye = vec3(uCam.x, -uCam.y, uCam.z);
   vec4 a = project(now - eye), b = project(was - eye);
   vec2 sa = a.xy / a.w * .5 * uRes, sb = b.xy / b.w * .5 * uRes;
   vec2 dir = sa - sb; float L = length(dir);
   dir = L > .01 ? dir / L : vec2(1, 0);
   float w = clamp(uPx * 900. / a.w * .42, uPx * 1.0, uPx * 3.2) * uBig;
+  float star = float(gl_InstanceID) == uStar.x ? uStar.y : 0.;
+  w *= 1. + 1.5 * star;
   float R = w * 3.4;
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 nrm = vec2(-dir.y, dir.x);
@@ -161,7 +165,7 @@ void main() {
   gl_Position = vec4(s / (.5 * uRes), 0., 1.);
 
   float fa = facing(aNorA, now, 0.), fb = facing(aNorB, now, uBeta.z > .5 ? uMove.x : 0.);
-  float k = uBeta.z > .5 ? 1. : smoothstep(.12, .88, uBeta.x);
+  float k = uBeta.z > .5 ? 1. : smoothstep(.12, .88, uTurn.x < 0. ? uBeta.x : uTurn.x);
   vec3 col = mix(aColA * fa, aColB * fb, k);
   col = pow(col, vec3(1.85));
   float sweep = exp(-pow((now.x - uSweep.x) / uSweep.y, 2.)) * uSweep.z;
@@ -172,7 +176,8 @@ void main() {
   // Keep total light steady when the formation is far away and sprites hit
   // their minimum size.
   float gain = clamp(w * w / (uPx * uPx * uBig * uBig * 2.6), .55, 1.35);
-  vC = col * uDim * uBeta.w * glint * streak * gain * mix(3.6, 3.0, uDawn);
+  col = mix(col, vec3(1., .9, .72), min(star, 1.)); streak = mix(streak, 1., star);
+  vC = col * uDim * uBeta.w * glint * streak * gain * mix(3.6, 3.0, uDawn) * (1. + 5. * star);
   // aFlag is the progress at which this drone first hits another one.
   float since = uBeta.x - aFlag;
   vHit = uAlarm * step(0., since) * mix(.3, 1., exp(-since * 22.));

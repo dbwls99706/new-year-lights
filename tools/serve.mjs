@@ -24,4 +24,4 @@ createServer(async (req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`2027 Lights: http://localhost:${port}`));
+}).listen(port, '127.0.0.1', () => console.log(`New Year Lights: http://localhost:${port}`));

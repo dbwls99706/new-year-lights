@@ -2,15 +2,16 @@
 // that nobody gets too close on the way.
 
 import { assign, assignRandomly } from './assign.js';
-import { certify, minSpacing } from './certificate.js';
+import { certify, minSpacing, nearestPair } from './certificate.js';
 import { beta, duration, spinDuration } from './timing.js';
 import { fromMask, halo, pads, sheep, sun } from '../formations/shapes.js';
 
-/** Full-size outdoor fleet. Speeds are ordinary for show drones. */
-export const OUTDOOR = { n: 2027, spacing: 1.5, vmax: 12, amax: 5, kz: 1 };
+/** Full-size outdoor fleet: one drone per year. Speeds are ordinary for show drones. */
+export const outdoor = (year) => ({ n: year, spacing: 1.5, vmax: 12, amax: 5, kz: 1 });
 
 export function buildShape(shape, fleet) {
   const o = { spacing: fleet.spacing, kz: fleet.kz, ...shape.options };
+  if (shape.kind === 'given') return { pos: shape.pos, col: shape.col };
   if (shape.kind === 'pads') return pads(fleet.n, o);
   if (shape.kind === 'sheep') return sheep(fleet.n, { ...o, spacing: o.spacing * (shape.grow || 1) });
   if (shape.kind === 'sun') return sun(fleet.n, { ...o, grow: shape.grow || 1 });
@@ -66,28 +67,24 @@ function reorder(shape, goal, n) {
   return out;
 }
 
-/**
- * Plans one flight from the drones' current positions into a new formation.
- * `step` = { id, shape, hold, motion?, frame? }.
- */
-export function planStep(from, step, fleet, view, { random = false } = {}) {
-  const { n, spacing, kz, vmax, amax } = fleet;
+/** Builds the formation a step asks for and places it in front of the lens. */
+function compose(step, fleet, view) {
   const raw = step.built || buildShape(step.shape, fleet);
   if (!raw) return null;
   const pos = Float32Array.from(raw.pos);
-  const shot = view && step.shape.kind !== 'pads' ? frame(pos, view, step.frame) : null;
+  const shot = view && !step.camera && step.shape.kind !== 'pads' ? frame(pos, view, step.frame) : null;
   if (shot) for (let i = 2; i < pos.length; i += 3) pos[i] += shot.dz;
-  const start = moveBy(step.motion, pos, 0);
+  return { raw, pos, start: moveBy(step.motion, pos, 0), camera: step.camera || (shot ? shot.distance : null) };
+}
 
-  const goal = !from ? null : random ? assignRandomly(n, 99) : assign(from, start, n, kz);
+/** Hands every drone its place, given which goal each one flies to. */
+function cast(step, made, goal, fleet) {
+  const { n, vmax, amax } = fleet, { raw, pos } = made;
   const act = goal ? reorder({ ...raw, pos }, goal, n) : { ...raw, pos };
   act.id = step.id;
   act.motion = step.motion || null;
   act.hold = step.hold || 0;
-  act.camera = shot ? shot.distance : null;
-
-  const begin = moveBy(step.motion, act.pos, 0);
-  act.begin = begin;
+  act.camera = made.camera;
   if (step.motion) {
     let radius = 0;
     for (let i = 0; i < pos.length; i += 3) radius = Math.max(radius, Math.hypot(pos[i], pos[i + 1]));
@@ -95,37 +92,98 @@ export function planStep(from, step, fleet, view, { random = false } = {}) {
       step.motion.turn ? spinDuration(step.motion.turn, radius, vmax, amax) : 0,
       step.motion.rise ? duration(Math.abs(step.motion.rise), vmax, amax) : 0);
   }
+  act.begin = moveBy(step.motion, act.pos, 0);
   act.end = moveBy(step.motion, act.pos, 1);
   if (act.nor) {
     const spin = step.motion && { ...step.motion, rise: 0 };
     act.norBegin = moveBy(spin, act.nor, 0);
     act.norEnd = moveBy(spin, act.nor, 1);
   }
-
-  let flight = null;
-  if (from) {
-    // Airframes 0.5 m across, on drones 1.5 m apart, touch at a third of the spacing.
-    const hits = random ? new Float32Array(n) : null;
-    const proof = certify(from, begin, n, { kz, spacing, collideAt: spacing / 3, hits });
-    const time = duration(proof.travel, vmax, amax);
-    flight = { ...proof, hits, duration: time, vmax: (35 / 16) * proof.travel / time };
-  }
-  return { act, flight };
+  return act;
 }
 
+/**
+ * Plans one flight from rest into a new formation.
+ * `step` = { id, shape, hold, motion?, frame?, camera?, keep? }. With `keep`,
+ * drone i flies to goal i: nobody is reassigned.
+ */
+export function planStep(from, step, fleet, view, { random = false } = {}) {
+  const { n, spacing, kz, vmax, amax } = fleet, made = compose(step, fleet, view);
+  if (!made) return null;
+  const goal = !from || step.keep ? null : random ? assignRandomly(n, 99) : assign(from, made.start, n, kz);
+  const act = cast(step, made, goal, fleet);
+  if (!from) return { act, flight: null };
+  // Airframes 0.5 m across, on drones 1.5 m apart, touch at a third of the spacing.
+  const hits = random ? new Float32Array(n) : null;
+  const proof = certify(from, act.begin, n, { kz, spacing, collideAt: spacing / 3, hits });
+  const time = duration(proof.travel, vmax, amax);
+  return { act, flight: { ...proof, hits, duration: time, vmax: (35 / 16) * proof.travel / time } };
+}
+
+// ---------------------------------------------------- changing course mid-air
+
+const coasting = (t, tau) => (t < 0 ? t / tau : 1 - Math.exp(-t / tau));
+
+/** Progress of a redirected flight: how far it has coasted, how far it has turned. */
+export const driftAt = (t, f) => [coasting(t, f.tau), beta(Math.min(1, Math.max(0, (t - f.lag) / (f.duration - f.lag))))];
+
+/**
+ * Redirects drones that are already moving, without stopping them first.
+ *
+ * Each drone coasts on along its present velocity while its path bends towards
+ * the new goal:  x(t) = (1 - s) (P + V tau (1 - e^(-t / tau))) + s G.
+ * Velocity is continuous, so nobody jerks. These paths are curves, so the
+ * straight-line proof does not apply; separation is measured along the way
+ * instead. If a bend would bring anyone too close, the swarm coasts to a halt
+ * first and only then turns, which the proof does cover.
+ */
+export function planDrift(state, step, fleet, view) {
+  const { n, spacing, kz, vmax, amax } = fleet, { pos, vel, tau } = state, made = compose(step, fleet, view);
+  if (!made) return null;
+  const coast = new Float32Array(n * 3), half = new Float32Array(n * 3), p = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) { coast[i] = pos[i] + vel[i] * tau; half[i] = pos[i] + vel[i] * tau * 0.5; }
+  const safe = spacing * 0.5, samples = 48;
+  let best = null;
+  for (const [aim, lag] of [[coast, 0], [half, 0], [coast, tau * 3.5]]) {
+    const goal = assign(aim, made.start, n, kz), g = new Float32Array(n * 3);
+    let far = 0;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) g[i * 3 + k] = made.start[goal[i] * 3 + k];
+      far = Math.max(far, Math.hypot(g[i * 3] - aim[i * 3], g[i * 3 + 1] - aim[i * 3 + 1], g[i * 3 + 2] - aim[i * 3 + 2]));
+    }
+    const f = { drift: true, tau, lag, duration: lag + duration(far, vmax, amax), travel: far, curve: new Float32Array(samples + 1) };
+    f.minSeparation = Infinity;
+    for (let q = 0; q <= samples; q++) {
+      const [c, s] = driftAt((f.duration * q) / samples, f);
+      for (let i = 0; i < n * 3; i++) p[i] = (pos[i] + (coast[i] - pos[i]) * c) * (1 - s) + g[i] * s;
+      f.curve[q] = nearestPair(p, n, spacing * 1.6, kz);
+      f.minSeparation = Math.min(f.minSeparation, f.curve[q]);
+    }
+    if (!best || f.minSeparation > best.f.minSeparation) best = { f, goal };
+    if (f.minSeparation >= safe) break;
+  }
+  const act = cast(step, made, best.goal, fleet), { f } = best;
+  return { act, flight: { ...f, coast, vmax: (35 / 16) * f.travel / (f.duration - f.lag), pairs: (n * (n - 1)) / 2, guaranteed: safe, collisions: 0 } };
+}
+
+const moving = (state) => !!state?.vel;
+
+/** From wherever the drones are, moving or not, into the next formation. */
+export const planFrom = (state, step, fleet, view, options) => (moving(state) ? planDrift(state, step, fleet, view) : planStep(state?.pos || null, step, fleet, view, options));
+
 /** Plans a whole programme. Returns acts, flights and a flat timeline. */
-export function planShow(steps, fleet, view, from = null, onStep) {
-  const acts = [], flights = [], segments = [];
-  let t = 0, at = from;
+export function planShow(steps, fleet, view, state = null, onStep) {
+  const acts = [], flights = [], segments = [], from = state?.pos || null;
+  let t = 0, at = state;
   steps.forEach((step, k) => {
-    const planned = planStep(at, step, fleet, view);
+    const planned = planFrom(at, step, fleet, view);
     if (!planned) return;
     const { act, flight } = planned;
     acts.push(act); flights.push(flight);
     const a = acts.length - 1;
-    if (flight) { segments.push({ kind: 'fly', act: a, t0: t, t1: t + flight.duration }); t += flight.duration; }
+    if (flight) { segments.push({ kind: flight.drift ? 'drift' : 'fly', act: a, t0: t, t1: t + flight.duration }); t += flight.duration; }
     segments.push({ kind: 'hold', act: a, t0: t, t1: t + act.hold }); t += act.hold;
-    at = act.end;
+    at = { pos: act.end };
     if (onStep) onStep(k + 1, steps.length);
   });
   const flown = flights.filter(Boolean);
@@ -134,7 +192,7 @@ export function planShow(steps, fleet, view, from = null, onStep) {
     proof: {
       pairs: flown.reduce((s, f) => s + f.pairs, 0),
       minSeparation: Math.min(...flown.map((f) => f.minSeparation)),
-      guaranteed: fleet.spacing / Math.SQRT2,
+      guaranteed: Math.min(...flown.map((f) => f.guaranteed)),
       collisions: flown.reduce((s, f) => s + f.collisions, 0),
       vmax: Math.max(...flown.map((f) => f.vmax)),
       travel: Math.max(...flown.map((f) => f.travel)),
@@ -151,6 +209,11 @@ export function positionsAt(show, t, out = new Float32Array(show.fleet.n * 3)) {
   if (seg.kind === 'hold') return moveBy(act.motion, act.pos, s, out);
   const a = seg.act > 0 ? show.acts[seg.act - 1].end : show.from;
   const b = act.begin;
+  if (seg.kind === 'drift') {
+    const f = show.flights[seg.act], [c, u] = driftAt(time - seg.t0, f);
+    for (let i = 0; i < out.length; i++) out[i] = (a[i] + (f.coast[i] - a[i]) * c) * (1 - u) + b[i] * u;
+    return out;
+  }
   for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * s;
   return out;
 }

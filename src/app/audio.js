@@ -94,6 +94,8 @@ export class Sound {
     g.gain.value = gain; s.connect(g); g.connect(this.master); g.connect(this.hall); s.start(when);
   }
 
+  pluckNow(freq, gain) { if (this.on && this.ctx) this.pluck(freq, this.ctx.currentTime + 0.01, gain); }
+
   burst(delay = 0) {
     if (!this.on || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + 0.25 + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();

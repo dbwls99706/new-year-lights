@@ -1,31 +1,51 @@
 import { Renderer } from '../render/renderer.js';
 import { SUNRISE } from '../render/ephemeris.js';
 import { textMask } from '../formations/text.js';
-import { frame as frameShot, OUTDOOR, TALL } from '../planner/show.js';
-import { newYearSteps } from '../planner/programme.js';
+import { bounds, frame as frameShot, outdoor, TALL } from '../planner/show.js';
+import { ANIMALS, newYearSteps } from '../planner/programme.js';
 import { Planner } from './planner-client.js';
 import { Player } from './player.js';
 import { Sound } from './audio.js';
 import { Demo } from './demo.js';
 import { Lab, save } from './lab.js';
 import { decodeWish, wishLink } from './share.js';
-import { lang, setLang, t } from './i18n.js';
+import { lang, setFleet, setLang, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const NEW_YEAR = new Date(2027, 0, 1).getTime(); // local midnight, wherever this is opened
-const LIVE_RATE = 5, SHOW_RATE = 3, REST_HOUR = -0.02;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const query = new URLSearchParams(location.search);
+const LIVE_RATE = 5, SHOW_RATE = 3, REST_HOUR = -0.012;
+const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+// ------------------------------------------------------------- the calendar
+
+// ?now=2026-12-31T23:59:20 rehearses any moment in the viewer's own time zone.
+const skew = Date.parse(query.get('now') || '') - Date.now() || 0;
+const clockNow = () => Date.now() + skew;
+const yearStart = (y) => new Date(y, 0, 1).getTime();
+const nextYear = () => new Date(clockNow()).getFullYear() + 1;
+/** Until summer a show greets the year that has begun, after that the next one. */
+const greeted = () => { const d = new Date(clockNow()); return d.getFullYear() + (d.getMonth() < 6 ? 0 : 1); };
+
+// There are as many drones as the year being waited for. When it arrives, one
+// more joins and the count starts again.
+let target = nextYear();
+const justBegun = () => clockNow() - yearStart(target - 1) < 31 * 864e5;
+const firstFleet = justBegun() ? target - 1 : target;
 
 const planner = new Planner(), player = new Player(), sound = new Sound();
 let renderer, mode = 'boot';
-let wish = '', sender = '', gift = null;
-let hour = REST_HOUR, clockKeys = null, sparks = [], cues = [], sweepAt = -9, sweepWidth = 100, last = 0, now = 0;
+let wish = '', gift = null, notice = '';
+// The sky clock: `base` follows the plan, `slip` is a leftover that melts away, so
+// going back to an earlier hour rewinds the night instead of cutting to it.
+let hour = REST_HOUR, base = REST_HOUR, slip = 0, clockKeys = null, sparks = [], cues = [], sweepAt = -9, last = 0, now = 0, dim = 1;
+const star = { index: -1, level: 0, goal: 0 };
 
 function setMode(next) { mode = next; body.dataset.mode = next; delete body.dataset.over; $('verdict').textContent = ''; words(); }
 let toastTimer;
 function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2600); }
 const say = (text) => { if ($('live').textContent !== text) $('live').textContent = text; };
+const typed = () => $('wish').value.trim();
 
 // ------------------------------------------------------------ text to masks
 
@@ -36,90 +56,242 @@ const maskCache = new Map();
 async function mask(text) {
   const key = `${text}/${bucket()}`;
   if (!maskCache.has(key)) {
-    if (maskCache.size > 40) maskCache.delete(maskCache.keys().next().value);
-    const m = await textMask(text, { n: OUTDOOR.n, aspect: bucket() });
+    if (maskCache.size > 60) maskCache.delete(maskCache.keys().next().value);
+    const m = await textMask(text, { n: fleetN || firstFleet, aspect: bucket() });
     if (m) m.key = key;
     maskCache.set(key, m);
   }
   return maskCache.get(key);
 }
-
 // On a phone the year stands on two lines, so it can be twice as large.
-const year = (y) => mask(renderer.view.portrait ? `20 ${y}` : `20${y}`);
+const yearMask = (y) => mask(renderer.view.portrait ? `${String(y).slice(0, 2)} ${String(y).slice(2)}` : String(y));
+
+// ------------------------------------------------------- changing the plan
+
+let pending = null, ticket = 0, lead = 0.3;
+
+/**
+ * Plans from where the drones will be in a moment, moving as they will be
+ * moving, and switches over exactly then. The sky never stops or jumps.
+ */
+async function takeOver(ask, rate, commit) {
+  const mine = ++ticket;
+  for (let tries = 0; tries < 6; tries++) {
+    const show = player.show, still = !player.flying && !player.frame().act.motion, at = still ? player.t : player.after(lead);
+    const s = player.stateAt(at), began = performance.now();
+    const r = await ask(s.vel ? { pos: s.pos, vel: s.vel.map((v) => v / rate), tau: s.coast * rate } : { pos: s.pos });
+    const took = (performance.now() - began) / 1000;
+    if (mine !== ticket || player.show !== show || !r.ok) return false;
+    if (still && !player.flying) { commit(r, s.act, 0); return true; }
+    if (player.t <= at) {
+      lead = Math.min(1.6, Math.max(0.14, took * 1.4 + 0.05));
+      await new Promise((done) => { pending = { at, show, go: (late) => { commit(r, s.act, late * rate); done(); } }; });
+      return true;
+    }
+    lead = Math.min(1.8, took * 1.5 + 0.1);
+  }
+  return false;
+}
+
+/** One formation, held until something else is asked for. */
+function loadFlight(r, rate, prevAct, head = 0) {
+  const T = r.flight ? r.flight.duration : 0, segments = [];
+  if (r.flight) segments.push({ kind: r.flight.drift ? 'drift' : 'fly', act: 0, t0: 0, t1: T });
+  segments.push({ kind: 'hold', act: 0, t0: T, t1: T + 1e9 });
+  player.load({ fleet: r.fleet, from: r.from, prevAct, acts: [r.act], flights: [r.flight], segments, duration: T + 1e9 }, rate, head);
+  sweepAt = now + T / rate; clockKeys = null; cues = [];
+}
+const lastAct = () => player.show?.acts.at(-1) || null;
+const landed = async () => { while (player.show && (pending || player.flying)) await wait(30); };
 
 // --------------------------------------------- live flying: write as you type
 
-let want = null, flownKey = '', pumping = false, fleetN = 0;
-const landed = async () => { while (player.show && player.segmentAt(player.t).kind === 'fly') await wait(40); };
+let want = null, flown = '', pumping = false, fleetN = 0;
 
-function loadFlight(r, rate, prevAct) {
-  const T = r.flight ? r.flight.duration : 0;
-  const segments = r.flight ? [{ kind: 'fly', act: 0, t0: 0, t1: T }] : [];
-  segments.push({ kind: 'hold', act: 0, t0: T, t1: T + 1e9 });
-  player.load({ fleet: r.fleet, from: r.from, prevAct, acts: [r.act], flights: [r.flight], segments, duration: T + 1e9 }, rate);
-  sweepAt = now + T / rate; clockKeys = null; cues = []; sparks = [];
+async function raise(fleet) { // a different fleet starts from its own pads
+  const r = await planner.ask({ cmd: 'fly', fleet, view: renderer.view, state: null, step: { id: 'pads', shape: { kind: 'pads' } } });
+  const first = !fleetN;
+  fleetN = fleet.n; star.level = star.goal = 0;
+  loadFlight({ ...r, fleet }, LIVE_RATE, null);
+  return first;
 }
-const lastAct = () => player.show?.acts.at(-1) || null;
 
 async function pump() {
   if (pumping) return;
   pumping = true;
   try {
-    while (want && want.key !== flownKey) {
-      await landed();
-      const w = want, fleet = w.fleet || OUTDOOR;
-      if (fleet.n !== fleetN) { // a different fleet starts from its own pads
-        const r = await planner.ask({ cmd: 'fly', fresh: true, fleet, view: renderer.view, step: { id: 'pads', shape: { kind: 'pads' } } });
-        fleetN = fleet.n; loadFlight({ ...r, fleet }, LIVE_RATE, null);
-        await wait(fleet.n === OUTDOOR.n && !flownKey ? 900 : 250);
-      }
+    while (want && want.key !== flown) {
+      const w = want, fleet = w.fleet || outdoor(fleetN === target - 1 ? fleetN : target);
+      if (fleet.n !== fleetN) await wait((await raise(fleet)) ? 900 : 250);
       const step = await w.step();
       if (want !== w) continue;
-      if (!step) break;
-      const r = await planner.ask({ cmd: 'fly', fleet, view: renderer.view, step, random: w.random });
-      if (!r.ok) break;
-      loadFlight({ ...r, fleet }, w.rate || LIVE_RATE, lastAct());
-      flownKey = w.key; w.onFly?.(r);
+      if (w.random) await landed();
+      const ok = step && await takeOver((state) => planner.ask({ cmd: 'fly', fleet, view: renderer.view, step, state, random: w.random }), w.rate || LIVE_RATE,
+        (r, prevAct, head) => { loadFlight({ ...r, fleet }, w.rate || LIVE_RATE, prevAct, head); flown = w.key; w.onFly?.(r); });
+      if (!ok && want === w) flown = w.key;
     }
   } catch (e) { console.error(e); toast(t('failed')); } finally { pumping = false; }
 }
 function fly(w) { want = w; pump(); }
 
 function countdown() {
-  const left = NEW_YEAR - Date.now();
-  if (left <= 0) return '2027';
-  const m = Math.ceil(left / 60000);
+  const left = yearStart(target) - clockNow(), d = new Date(clockNow());
+  if (left > 100 * 3600e3) return t('days', { n: Math.round((Date.UTC(target, 0, 1) - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5) });
+  const m = Math.max(1, Math.ceil(left / 60000));
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
+
 /** What should be in the sky while nobody is watching a show. */
 function rest() {
-  const typed = $('wish').value.trim(), text = typed || countdown();
-  fly({ key: `${text}/${bucket()}`, step: async () => { const m = await mask(text); return m && { id: 'text', shape: { kind: 'mask', mask: m, palette: typed ? 'wish' : 'clock' } }; } });
+  if (joining || counting) return;
+  if (yearStart(target) <= clockNow()) target = nextYear();
+  if ((fleetN || firstFleet) === target - 1) { join(); return; }
+  const own = typed(), text = own || countdown();
+  fly({ key: `${text}/${bucket()}`, step: async () => { const m = await mask(text); return m && { id: 'text', shape: { kind: 'mask', mask: m, palette: own ? 'wish' : 'clock' } }; } });
+}
+
+// ------------------------------------------------------- one more every year
+
+let joining = false;
+
+/** The new year has begun: its first drone rises from the sea and takes a place. */
+async function join() {
+  joining = true; want = null;
+  const year = target - 1, live = () => mode === 'live';
+  try {
+    fly({ key: `year/${year}/${bucket()}`, fleet: outdoor(year), step: async () => ({ id: 'year', shape: { kind: 'mask', mask: await yearMask(year), palette: 'gold' } }) });
+    words();
+    await wait(60); while (pumping) await wait(30);
+    await landed(); await wait(900);
+    if (!live()) return;
+
+    const base = lastAct(), v = renderer.view, D = base.camera, half = v.t * v.aspect * D, b = bounds(base.end), n = year;
+    const grow = (a, xyz) => { const p = new Float32Array((n + 1) * 3); p.set(a); p.set(xyz, n * 3); return p; };
+    const from = [half * 0.55, -14, 0.5], to = [0, -20, (b[4] + b[5]) / 2], fleet = outdoor(n + 1);
+    const r = await planner.ask({ cmd: 'fly', fleet, view: v, state: { pos: grow(base.end, from) },
+      step: { id: 'join', keep: true, camera: D, shape: { kind: 'given', pos: grow(base.end, to), col: grow(base.col, [1, 0.8, 0.5]) } } });
+    if (!live()) return;
+    const secs = 3.4;
+    fleetN = n + 1; maskCache.clear();
+    loadFlight({ ...r, fleet }, r.flight.duration / secs, null);
+    Object.assign(star, { index: n, level: 0, goal: 1 });
+    // Sparks where it leaves the water, and falling from it on the way up.
+    const gold = [[1, 0.78, 0.42], [1, 0.36, 0.1]], glow = [[1, 0.95, 0.85], [1, 0.62, 0.25]];
+    const along = (q) => { const s = q ** 4 * (35 - 84 * q + 70 * q * q - 20 * q ** 3); return from.map((x, i) => x + (to[i] - x) * s); };
+    if (!calm) {
+      sparks.push({ born: now + 0.05, at: from, radius: D * 0.055, seed: 3, kind: 0, count: 120, a: gold[0], b: gold[1] });
+      for (let k = 0; k < 44; k++) { const q = 0.14 + (k / 43) * 0.8; sparks.push({ born: now + q * secs, at: along(q), radius: D * 0.026, seed: 11 + k, kind: 0, count: 12, a: gold[0], b: gold[1] }); }
+    }
+    sound.pluckNow(293.66, 0.2);
+    await landed();
+    notice = t('joined', { n: n + 1 }); say(notice); words(); setFleet(n + 1); sweepAt = now; sound.bell(0.9);
+    if (!calm) sparks.push({ born: now, at: to, radius: D * 0.2, seed: 21, kind: 1, count: 320, a: glow[0], b: glow[1] }, { born: now + 0.12, at: to, radius: D * 0.1, seed: 5, kind: 0, count: 160, a: gold[0], b: gold[1] });
+    await wait(2200);
+  } catch (e) { console.error(e); } finally {
+    joining = false; star.goal = 0;
+    if (live()) { flown = ''; rest(); setTimeout(() => { notice = ''; words(); }, 3800); } else notice = '';
+    words();
+  }
+}
+
+// -------------------------------------------------------- the last minute
+
+let counting = false;
+
+/** Counts in with the drones. Every number is complete on its own second. */
+async function countIn() {
+  counting = true;
+  const due = yearStart(target), until = (ms) => wait(due - ms - clockNow()), live = () => mode === 'live';
+  try {
+    const marks = [50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].filter((k) => due - clockNow() > k * 1000 + 1900);
+    await Promise.all([...marks.map((k) => mask(String(k))), yearMask(target)]);
+    const fleet = outdoor(fleetN), ask = async (m, state, more) => ({ ...(await planner.ask({ cmd: 'fly', fleet, view: renderer.view, state, step: { id: 'count', shape: { kind: 'mask', mask: m, palette: 'clock' }, ...more } })), fleet });
+    let next = null;
+    for (const k of marks) {
+      if (k > 10 && typed()) continue; // someone is writing: leave the sky to them a little longer
+      const secs = k >= 10 ? 1.7 : 0.74;
+      if (!next) { await until(k * 1000 + secs * 1000 + 900); want = null; ticket++; pending = null; await landed(); next = ask(await mask(String(k)), { pos: lastAct().end }); }
+      const r = await next;
+      await until(k * 1000 + secs * 1000);
+      if (!live()) return;
+      loadFlight(r, r.flight.duration / secs, lastAct()); flown = `count/${k}`;
+      body.toggleAttribute('data-hush', k <= 10 && document.activeElement !== $('wish')); // nothing but the sky
+      sound.pluckNow(k === 1 ? 440 : k <= 3 ? 392 : 293.66, 0.16);
+      next = k <= 10 && k > 1 ? ask(await mask(String(k - 1)), { pos: r.act.end }) : null;
+    }
+    // Midnight: the last number bursts into the new year.
+    const year = target, text = typed(), steps = await stepsFor(year, text || t('defaultWish'), { event: true });
+    if (!lastAct()) return;
+    await landed();
+    const first = await planner.ask({ cmd: 'fly', fleet, view: renderer.view, step: steps[0], state: { pos: lastAct().end } });
+    await until(980);
+    if (!live()) return;
+    wish = text || t('defaultWish'); target++; alone = !text;
+    open(first, steps, fleet, lastAct(), 0, 0.98);
+  } catch (e) { console.error(e); } finally { counting = false; body.removeAttribute('data-hush'); if (mode === 'live' && !joining) rest(); }
 }
 
 // ----------------------------------------------------------------- the show
 
-async function planNewYear(text, { fresh = false, dry = false, onProgress } = {}) {
-  const [a, b, c] = await Promise.all([year(26), year(27), mask(text)]);
-  if (!c) return null;
-  const steps = newYearSteps({ from: fresh ? null : lastAct(), year26: a, year27: b, wish: c, fresh });
-  const r = await planner.ask({ cmd: 'show', fleet: OUTDOOR, view: renderer.view, steps, fresh, dry }, onProgress);
-  r.show.steps = steps;
-  return r.show;
+let alone = false; // the New Year came and nobody had asked for a show
+
+async function stepsFor(year, text, { event = false, fresh = false } = {}) {
+  const [before, now27, m] = await Promise.all([event ? null : yearMask(year - 1), yearMask(year), mask(text)]);
+  if (!m) return null;
+  const steps = newYearSteps({ year, masks: { before, year: now27, wish: m }, fresh });
+  if (event) steps[0] = { ...steps[0], hold: 30 };
+  steps.year = year;
+  return steps;
 }
 
-async function startShow(text, { fresh = false } = {}) {
-  setMode(mode === 'gift' ? 'gift' : 'plan');
-  const button = mode === 'gift' ? $('open') : $('fly');
-  button.disabled = true; want = null;
+/** Starts a programme whose first flight is planned; the rest follows shortly. */
+function open(r, steps, fleet, prevAct, head = 0, firstSeconds = 0) {
+  const T = r.flight.duration, show = {
+    fleet, steps, from: r.from, prevAct, acts: [r.act], flights: [r.flight], open: steps.length > 1, duration: T + r.act.hold,
+    segments: [{ kind: r.flight.drift ? 'drift' : 'fly', act: 0, t0: 0, t1: T, rate: firstSeconds ? T / firstSeconds : 0 }, { kind: 'hold', act: 0, t0: T, t1: T + r.act.hold }],
+  };
+  if (renderer.year !== steps.year) renderer.setNight(steps.year);
+  player.load(show, SHOW_RATE, head); want = null; flown = '';
+  if (mode !== 'show') setMode('show');
+  schedule();
+  if (!show.open) return;
+  planner.ask({ cmd: 'show', fleet, view: renderer.view, steps: steps.slice(1), state: { pos: r.act.end } }).then(({ show: tail }) => {
+    const at = show.duration;
+    show.acts.push(...tail.acts); show.flights.push(...tail.flights);
+    show.segments.push(...tail.segments.map((s) => ({ ...s, act: s.act + 1, t0: s.t0 + at, t1: s.t1 + at })));
+    show.acts.forEach((a, i) => { a.lens = a.lens || a.camera || show.acts[i - 1].lens; });
+    show.duration += tail.duration; show.open = false;
+    if (player.show === show) schedule();
+  }).catch((e) => { console.error(e); show.open = false; });
+}
+
+const perform = (steps) => {
+  const fleet = outdoor(fleetN);
+  return takeOver((state) => planner.ask({ cmd: 'fly', fleet, view: renderer.view, step: steps[0], state }), SHOW_RATE, (r, prevAct, head) => open(r, steps, fleet, prevAct, head));
+};
+
+async function startShow(text, { event = false } = {}) {
+  const was = mode, button = was === 'gift' ? $('open') : $('fly');
+  if (was === 'live') setMode('plan');
+  button.disabled = true; want = null; alone = false;
   try {
-    while (pumping) await wait(30);
-    await landed();
-    const show = await planNewYear(text, { fresh: fresh || fleetN !== OUTDOOR.n, onProgress: (p) => $('fly').style.setProperty('--p', p) });
-    if (!show) { toast(t('blank')); setMode('live'); return; }
-    wish = text; fleetN = OUTDOOR.n; flownKey = '';
-    begin(show, lastAct());
-  } catch (e) { console.error(e); toast(t('failed')); setMode(gift ? 'gift' : 'live'); } finally { button.disabled = false; $('fly').style.setProperty('--p', 0); }
+    while (pumping) await wait(20);
+    if (fleetN !== target && fleetN !== target - 1) await raise(outdoor(target));
+    const steps = await stepsFor(event ? target : greeted(), text, { event });
+    if (!steps) { toast(t('blank')); setMode(was); return; }
+    wish = text;
+    if (!(await perform(steps))) setMode(was);
+  } catch (e) { console.error(e); toast(t('failed')); setMode(was); } finally { button.disabled = false; }
+}
+
+/** Leaves for a later chapter from wherever the drones are right now. */
+let leaving = false;
+async function leaveFor(id) {
+  if (leaving) return;
+  leaving = true;
+  const all = player.show.steps, k = all.findIndex((s) => s.id === id), steps = all.slice(k);
+  steps.year = all.year;
+  try { await perform(steps); } finally { leaving = false; }
 }
 
 /** Monotone interpolation through [time, value] pairs. */
@@ -136,35 +308,50 @@ function track(k) {
   };
 }
 
-function begin(show, prevAct) {
-  show.prevAct = show.from ? prevAct : null;
-  player.load(show, SHOW_RATE);
-  const at = (id) => player.arrival(id), go = (id) => player.departure(id), end = show.duration;
-  // One night in a minute: midnight strikes when 2027 is complete, the moon
-  // rises behind the sheep, and the sun arrives with the drones' sun.
-  clockKeys = track([[0, REST_HOUR], [at('2027'), 0], [go('sheep'), 0.03], [at('sheep'), 0.6], [go('wish'), 2.7], [at('wish'), 3.2], [go('sun'), 3.9], [at('sun'), 6.85], [end - 30, 7.36], [end, 7.72]]);
-  const R = SHOW_RATE;
-  const sunriseT = (() => { let a = at('sun'), b = end; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (clockKeys(m) < SUNRISE) a = m; else b = m; } return a; })();
-  cues = [
-    { t: at('2027') - 0.1, run: () => { sound.bell(1); sweepAt = now; } },
-    { t: at('sheep') + 1, run: () => sound.bell(0.35) },
-    { t: at('wish') - 0.1, run: () => { sound.bell(0.7); sweepAt = now; say(wish); } },
-    { t: sunriseT, run: () => sound.bell(0.9) },
-  ];
-  sparks = calm ? [] : fireworks(at('2027'), R).concat(finale(at('wish'), R));
-  for (const s of sparks) cues.push({ t: s.t0, run: () => sound.burst() });
+/** Sets the sky clock and the sound cues for whatever is still to come. */
+function schedule() {
+  const p = player, at = (id) => p.arrival(id), go = (id) => p.departure(id), show = p.show, sun = at('sun'), t0 = p.t;
+  // One night in a minute: midnight strikes when the year is complete, the moon
+  // and the planets rise in between, and the sun arrives with the drones' sun.
+  const ways = [[at('year'), 0], [go('animal') ?? go('wish'), 0.03], [at('animal'), 0.6], [at('animal') !== null ? go('wish') : null, 2.7], [at('wish'), 3.2], [go('sun'), 3.9], [sun, 7.1], [sun === null ? null : show.duration, 7.72]];
+  const next = ways.find(([time]) => time !== null && time > t0 + 0.01);
+  if (next && base >= next[1]) { const back = next[1] === 0 ? REST_HOUR : next[1] - 0.5; slip += base - back; base = back; }
+  const keys = [[t0, base]];
+  for (const [time, h] of ways) if (time !== null && time > keys.at(-1)[0] + 0.01 && h > keys.at(-1)[1]) keys.push([time, h]);
+  if (keys.length < 2) keys.push([t0 + 1e6, base + 1e-6]);
+  clockKeys = track(keys);
+
+  cues = [];
+  const cue = (time, run) => { if (time !== null && time > t0) cues.push({ t: time, run }); };
+  cue(at('year') === null ? null : at('year') - 0.1, () => { sound.bell(1); sweepAt = now; volley(show.steps[0]?.hold > 20 ? GRAND : FIRST); });
+  cue(at('animal') === null ? null : at('animal') + 1, () => sound.bell(0.35));
+  cue(at('wish') === null ? null : at('wish') - 0.1, () => { sound.bell(0.7); sweepAt = now; say(wish); volley(SECOND); });
+  if (sun !== null) {
+    let a = sun, b = show.duration;
+    for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (clockKeys(m) < SUNRISE) a = m; else b = m; }
+    cue(a, () => sound.bell(0.9));
+  }
   cues.sort((a, b) => a.t - b.t);
-  setMode('show'); hour = REST_HOUR;
 }
 
 const HUES = [[[1, 0.72, 0.36], [1, 0.3, 0.08]], [[1, 0.36, 0.26], [0.9, 0.08, 0.1]], [[0.72, 0.84, 1], [0.2, 0.36, 1]], [[1, 0.92, 0.78], [1, 0.55, 0.2]]];
-function volley(t0, rate, list) { return list.map(([dt, x, z, r, hue, kind], i) => ({ t0: t0 + dt * rate, x, z, r, seed: (i * 7.31 + t0) % 97, kind, a: HUES[hue][0], b: HUES[hue][1] })); }
-const fireworks = (t0, rate) => volley(t0, rate, [
-  [0.1, -0.7, 0.95, 0.3, 0, 0], [0.35, 0.72, 1.02, 0.32, 1, 0], [1.0, -0.36, 1.16, 0.26, 3, 1], [1.25, 0.42, 1.12, 0.28, 0, 1], [2.0, -0.86, 0.72, 0.24, 2, 0],
-  [2.2, 0.88, 0.76, 0.25, 3, 0], [2.9, 0.02, 1.2, 0.34, 1, 1], [3.5, -0.58, 1.08, 0.3, 3, 0], [3.7, 0.6, 1.06, 0.3, 2, 0]]);
-const finale = (t0, rate) => volley(t0, rate, [[0.4, -0.8, 1.02, 0.24, 1, 0], [0.8, 0.8, 1.04, 0.24, 0, 0], [2.2, -0.62, 1.14, 0.2, 3, 1], [2.5, 0.64, 1.14, 0.2, 1, 1]]);
+// Seconds after the cue, across, up, size, colour, ring or ball.
+const FIRST = [[0.1, -0.7, 0.95, 0.3, 0, 0], [0.35, 0.72, 1.02, 0.32, 1, 0], [1.0, -0.36, 1.16, 0.26, 3, 1], [1.25, 0.42, 1.12, 0.28, 0, 1], [2.0, -0.86, 0.72, 0.24, 2, 0],
+  [2.2, 0.88, 0.76, 0.25, 3, 0], [2.9, 0.02, 1.2, 0.34, 1, 1], [3.5, -0.58, 1.08, 0.3, 3, 0], [3.7, 0.6, 1.06, 0.3, 2, 0]];
+const GRAND = [...FIRST, [4.6, -0.8, 1.0, 0.3, 1, 1], [4.8, 0.82, 1.04, 0.3, 0, 1], [5.5, -0.2, 1.18, 0.36, 0, 0], [5.7, 0.3, 1.14, 0.32, 3, 0], [6.4, -0.66, 0.86, 0.28, 2, 1], [6.5, 0.68, 0.9, 0.28, 1, 0], [7.2, 0, 1.22, 0.42, 3, 1]];
+const SECOND = [[0.4, -0.8, 1.02, 0.24, 1, 0], [0.8, 0.8, 1.04, 0.24, 0, 0], [2.2, -0.62, 1.14, 0.2, 3, 1], [2.5, 0.64, 1.14, 0.2, 1, 1]];
+/** Bursts keep their own time, so changing the plan never cuts one short. */
+function volley(list) {
+  if (calm) return;
+  const D = player.lens, v = renderer.view, half = v.t * v.aspect * D, size = D * v.t * 1.5 * Math.min(1, v.aspect * 1.25);
+  list.forEach(([dt, x, z, r, hue, kind], i) => {
+    sparks.push({ born: now + dt, at: [x * half, 30, (v.horizon + z * 0.72) * v.t * D], radius: r * size, seed: (i * 7.31 + now) % 97, kind, a: HUES[hue][0], b: HUES[hue][1] });
+    sound.burst(dt);
+  });
+}
 
 function finish() {
+  if (alone) { alone = false; $('wish').value = ''; setMode('live'); rest(); return; }
   setMode('done');
   $('done').classList.toggle('reply', !!gift);
   $('another').className = gift ? 'solid' : 'link';
@@ -176,28 +363,28 @@ function finish() {
 
 function chaos() {
   $('why').close(); setMode('chaos');
-  const text = $('wish').value.trim() || t('defaultWish');
+  const text = typed() || t('defaultWish');
   fly({
-    key: `chaos/${Date.now()}`, random: true, rate: 4,
-    step: async () => ({ id: 'sheep', key: 'sheep', shape: { kind: 'sheep', grow: 1.35 }, motion: { from: 0.42, turn: -1.2 }, frame: { tall: 0.44, centre: 0.19 } }),
+    key: `chaos/${clockNow()}`, random: true, rate: 4,
+    step: async () => ({ ...ANIMALS[2027], motion: { from: 0.42, turn: -1.2 } }),
     onFly: async (r) => {
-      const hits = Float32Array.from(r.flight.hits).sort();
-      const own = player.show;
-      const count = () => { const b = player.frame().b, k = player.segmentAt(player.t).kind === 'hold' ? 1 : b; let n = 0; while (n < hits.length && hits[n] <= k) n++; return n; };
+      const hits = Float32Array.from(r.flight.hits).sort(), own = player.show;
       while (player.show === own && mode === 'chaos') {
-        const n = count(); $('verdict').textContent = t('hits', { n: n.toLocaleString(lang) });
-        if (player.segmentAt(player.t).kind === 'hold') { body.dataset.over = ''; say($('verdict').textContent); break; }
+        const over = !player.flying, b = over ? 1 : player.frame().b;
+        let n = 0; while (n < hits.length && hits[n] <= b) n++;
+        $('verdict').textContent = t('hits', { n });
+        if (over) { body.dataset.over = ''; say($('verdict').textContent); break; }
         await wait(60);
       }
     },
   });
-  $('fix').onclick = () => { setMode('live'); if (!$('wish').value.trim()) $('wish').value = text; rest(); };
+  $('fix').onclick = () => { if (!typed()) $('wish').value = text; setMode('live'); rest(); };
 }
 
 function previewLab(text, n) {
   $('real').close(); setMode('lab');
-  $('verdict').textContent = t('labSeen', { n }); put($('skip'), t('back'));
-  const fleet = { ...OUTDOOR, n, spacing: 8 };
+  $('verdict').textContent = t('labSeen', { n });
+  const fleet = { ...outdoor(n), spacing: 8 };
   fly({ key: `lab/${n}/${text}/${bucket()}`, fleet, rate: 7, step: async () => { const m = await textMask(text, { n, aspect: bucket() }); return m && { id: 'text', shape: { kind: 'mask', mask: m, palette: 'wish' } }; } });
 }
 
@@ -205,13 +392,13 @@ function previewLab(text, n) {
 
 const two = (n) => String(n).padStart(2, '0');
 function clockText(h) {
-  const m = Math.floor(h * 60 + 1e-6), day = (m + 1440) % 1440, hh = Math.floor(day / 60), mm = day % 60;
-  const date = new Date(Date.UTC(2027, 0, m < 0 ? 0 : 1));
-  return { time: `${two(hh)}:${two(mm)}`, date: new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(date) };
+  const m = Math.floor(h * 60 + 1e-6), day = (m + 1440) % 1440;
+  const date = new Date(Date.UTC(renderer.year, 0, m < 0 ? 0 : 1));
+  return { time: `${two(Math.floor(day / 60))}:${two(day % 60)}`, date: new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(date) };
 }
 const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
-let slow = 0, frames = 0, minute = '', before = null, settled = false;
+let slow = 0, frames = 0, shown = '', before = null, settled = false;
 function tick(ms) {
   requestAnimationFrame(tick);
   const dt = Math.min(0.1, (ms - last) / 1000 || 0); last = ms;
@@ -231,51 +418,65 @@ function tick(ms) {
 
 function advance(dt) {
   now += dt;
-  if (player.show && player.playing) player.t += dt * player.rate;
-  while (cues.length && player.t >= cues[0].t) { const c = cues.shift(); if (player.t - c.t < 1.5 * player.rate) c.run(); }
-
-  if (clockKeys) hour = clockKeys(player.t);
-  else hour += (REST_HOUR - hour) * (1 - Math.exp(-dt * 1.9)); // rewind the night
-  if (mode === 'show' && player.done) finish();
-
-  if (mode === 'live' || mode === 'plan') {
-    const c = countdown();
-    if (c !== minute) {
-      const first = !minute, arrived = !first && c === '2027';
-      minute = c;
-      if (arrived && !$('wish').value.trim()) { $('wish').value = ''; startShow(t('defaultWish')); } else if (!first && !$('wish').value.trim() && mode === 'live') rest();
-      words();
-    }
-    if (now - sweepAt > 11) sweepAt = now;
+  if (player.show) {
+    player.t = player.after(dt);
+    if (pending && player.show !== pending.show) pending = null;
+    if (pending && player.t >= pending.at) { const p = pending; pending = null; p.go((player.t - p.at) / player.rate); }
   }
-  draw();
+  while (cues.length && player.t >= cues[0].t) { const c = cues.shift(); if (player.t - c.t < 2 * player.rate) c.run(); }
+
+  if (clockKeys) base = clockKeys(player.t);
+  else { slip += base - REST_HOUR; base = REST_HOUR; }
+  slip *= Math.exp(-dt * 1.9);
+  hour = base + slip;
+  star.level += (star.goal - star.level) * (1 - Math.exp(-dt * (star.goal ? 5 : 0.9)));
+  if (mode === 'show' && player.done && !player.show.open && !leaving) finish();
+  if (mode === 'live') watch();
+  draw(dt);
 }
 
-function draw() {
+/** Keeps the sky in step with the real calendar. */
+function watch() {
+  const left = yearStart(target) - clockNow();
+  if (now - sweepAt > 11) sweepAt = now;
+  if (counting || joining) return;
+  if (left <= 0) { // the page was asleep at midnight
+    if (left > -600e3 && fleetN === target) { startShow(typed() || t('defaultWish'), { event: true }).then(() => { target++; }); alone = !typed(); counting = false; } else rest();
+    return;
+  }
+  if (left < 58e3 && left > 3200 && fleetN === target) { countIn(); return; }
+  const c = countdown();
+  if (c !== shown) { const first = !shown; shown = c; if (!first && !typed()) rest(); words(); }
+}
+
+function draw(dt = 0) {
   const s = { hour, time: now, distance: player.pads, sway: 0 };
   let effort = 0;
   if (player.show) {
-    const f = player.frame(0.16 * player.rate), v = renderer.view, D = f.distance, half = v.t * v.aspect * D;
+    const f = player.frame(), v = renderer.view, D = f.distance, half = v.t * v.aspect * D;
     renderer.bind(f.data);
     const n = f.data.to.length / 3, x = (now - sweepAt) / 1.7;
-    sweepWidth = half * 0.17;
     const dawn = Math.min(1, Math.max(0, (hour - SUNRISE - 0.02) / 0.17));
+    // Waiting on the pads, the fleet breathes instead of glaring.
+    const want = f.act.id === 'pads' && !f.flight ? 0.34 + 0.1 * Math.sin(now * 1.4) : f.dim;
+    dim += (want - dim) * (1 - Math.exp(-dt * 7));
+    sparks = sparks.filter((b) => now < b.born + 4);
     Object.assign(s, {
-      distance: D, beta: [f.beta[0], f.beta[1], f.beta[2], 1 - 0.72 * dawn], move: f.move, dim: f.dim, big: n < 200 ? 2.6 : 1,
+      distance: D, beta: [f.beta[0], f.beta[1], f.beta[2], 1 - 0.72 * dawn], move: f.move, turn: f.turn, dim, big: n < 200 ? 2.6 : 1,
+      star: [star.index, star.level > 0.01 ? star.level : 0],
       sway: calm ? 0 : Math.sin(now * 0.13) * D * 0.028,
-      sweep: x > 0 && x < 1 && !f.flight ? [(x * 2.6 - 1.3) * half, sweepWidth, calm ? 0 : 1] : [0, 1, 0],
-      // Waiting on the pads, the fleet breathes instead of glaring.
-      ...(f.act.id === 'pads' && !f.flight ? { dim: 0.34 + 0.1 * Math.sin(now * 1.4) } : {}),
+      sweep: x > 0 && x < 1 && !f.flight ? [(x * 2.6 - 1.3) * half, half * 0.17, calm ? 0 : 1] : [0, 1, 0],
       alarm: f.data.flags ? 1 : 0,
-      sparks: sparks.filter((b) => player.t >= b.t0 && player.t < b.t0 + 4 * player.rate).map((b) => ({ ...b, age: (player.t - b.t0) / player.rate, radius: b.r * D * v.t * 1.5 * Math.min(1, v.aspect * 1.25), at: [b.x * half, 30, (v.horizon + b.z * 0.72) * v.t * D] })),
+      sparks: sparks.filter((b) => now >= b.born).map((b) => ({ ...b, age: now - b.born })),
     });
     if (f.flight) effort = Math.min(1, (4 * f.u * (1 - f.u)) ** 1.5);
-    if (mode === 'show') meter(player.closest(f));
     if (mode === 'show') {
-      const c = clockText(hour);
+      meter(player.closest(f), f.flight?.guaranteed ?? player.show.fleet.spacing / Math.SQRT2);
+      const c = clockText(hour), id = f.act.id, skip = $('skip');
       put($('clock').firstElementChild, c.time); put($('clock').lastElementChild, `${c.date}, ${t('place')}`);
-      const toWish = player.t < (player.departure('wish') ?? 0);
-      put($('skip'), t(toWish ? 'skipToWish' : 'skip'));
+      const early = id !== 'wish' && id !== 'sun';
+      put(skip, t(early ? 'skipToWish' : id === 'wish' ? 'skip' : 'finish'));
+      skip.classList.toggle('lit', early);
     }
   }
   renderer.render(s);
@@ -283,10 +484,10 @@ function draw() {
 }
 
 let meterText = '';
-function meter(d) {
-  const { spacing } = player.show.fleet, floor = spacing / Math.SQRT2, text = `${d.toFixed(2)} m`;
-  if (text === meterText) return;
-  meterText = text;
+function meter(d, floor) {
+  const { spacing } = player.show.fleet, text = `${d.toFixed(2)} m`;
+  if (text + floor === meterText) return;
+  meterText = text + floor;
   const x = (m) => 8 + Math.min(164, (m / (spacing * 1.7)) * 164);
   $('gap').setAttribute('x1', 12); $('gap').setAttribute('x2', x(d) - 4); $('other').setAttribute('cx', x(d));
   $('limit').setAttribute('x1', x(floor)); $('limit').setAttribute('x2', x(floor));
@@ -298,11 +499,12 @@ function words() {
   const clock = $('clock');
   if (mode !== 'show') {
     put(clock.firstElementChild, '');
-    const idle = (mode === 'live' || mode === 'plan') && !$('wish').value.trim();
-    put(clock.lastElementChild, idle ? t(countdown() === '2027' ? 'arrived' : 'countdown') : '');
+    const idle = mode === 'live' && !typed();
+    put(clock.lastElementChild, notice || (idle ? t(joining ? 'arrived' : 'countdown', { y: joining ? target - 1 : target }) : ''));
   }
   put($('rate'), t('speed', { n: SHOW_RATE })); $('rate').hidden = mode !== 'show';
-  $('meter').hidden = mode === 'chaos'; $('meter').style.display = mode === 'chaos' ? 'none' : '';
+  $('meter').style.display = mode === 'chaos' ? 'none' : '';
+  if (mode === 'lab') { put($('skip'), t('back')); $('skip').classList.remove('lit'); }
   $('fly').firstElementChild.textContent = t(mode === 'plan' ? 'planning' : 'fly');
   $('sound').querySelector('span').textContent = t(sound.on ? 'soundOn' : 'soundOff'); $('sound').setAttribute('aria-label', t('sound'));
   $('share').textContent = t(navigator.share && matchMedia('(pointer: coarse)').matches ? 'send' : 'copy');
@@ -317,31 +519,32 @@ async function film() {
   const b = $('video'), canvas = $('sky');
   const type = window.MediaRecorder && canvas.captureStream && ['video/mp4;codecs=avc1.4d002a,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
   if (!type) { toast(t('videoFailed')); return; }
-  const show = player.show, from = player.departure('wish'), to = player.departure('sun'), chunks = [];
-  if (from === null) return;
   recording = true; b.disabled = true;
   const quality = renderer.quality; renderer.quality = Math.max(quality, 0.85); // a keepsake deserves the pixels
-  const stream = canvas.captureStream(30), audio = sound.on && sound.stream();
-  if (audio) for (const tr of audio.getAudioTracks()) stream.addTrack(tr);
-  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 });
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  const stopped = new Promise((r) => { rec.onstop = r; });
-  const all = cues; player.t = from; player.playing = true;
-  cues = [{ t: player.arrival('wish') - 0.1, run: () => { sound.bell(0.7); sweepAt = now; } }];
-  await wait(200); rec.start(500);
-  while (player.t < to && player.show === show) { b.textContent = t('recording', { n: Math.round((100 * (player.t - from)) / (to - from)) }); await wait(120); }
-  rec.stop(); await stopped;
-  cues = all; recording = false; renderer.quality = quality; b.disabled = false; b.textContent = t('video');
-  if (player.show === show) player.t = show.duration;
-  if (!chunks.length) { toast(t('videoFailed')); return; }
-  save(new Blob(chunks, { type }), `2027-lights.${type.includes('mp4') ? 'mp4' : 'webm'}`); toast(t('videoDone'));
+  try {
+    if (player.departure('wish') === null) await leaveFor('wish'); else player.t = player.departure('wish');
+    setMode('done');
+    const show = player.show;
+    while (show.open) await wait(50);
+    const from = player.departure('wish'), to = player.departure('sun'), chunks = [];
+    schedule();
+    const stream = canvas.captureStream(30), audio = sound.on && sound.stream();
+    if (audio) for (const tr of audio.getAudioTracks()) stream.addTrack(tr);
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 });
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const stopped = new Promise((r) => { rec.onstop = r; });
+    rec.start(500);
+    while (player.t < to && player.show === show) { b.textContent = t('recording', { n: Math.round((100 * (player.t - from)) / (to - from)) }); await wait(120); }
+    rec.stop(); await stopped;
+    if (!chunks.length) { toast(t('videoFailed')); return; }
+    save(new Blob(chunks, { type }), `new-year-lights.${type.includes('mp4') ? 'mp4' : 'webm'}`); toast(t('videoDone'));
+  } finally { recording = false; renderer.quality = quality; b.disabled = false; b.textContent = t('video'); }
 }
 
 async function send() {
-  sender = $('from').value.trim();
-  const link = wishLink({ wish, from: sender });
+  const link = wishLink({ wish, from: $('from').value.trim() }, location.origin + location.pathname);
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ title: '2027 Lights', text: t('shareText'), url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ title: 'New Year Lights', text: t('shareText'), url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   try { await navigator.clipboard.writeText(link); toast(t('copied')); } catch { $('linkbox').textContent = link; toast(t('copyFailed')); }
 }
@@ -350,33 +553,39 @@ async function send() {
 
 function wire() {
   let typing;
-  $('wish').addEventListener('input', () => { words(); clearTimeout(typing); typing = setTimeout(() => { if (mode === 'live') rest(); }, 420); });
-  $('compose').addEventListener('submit', (e) => { e.preventDefault(); if (mode !== 'live') return; $('wish').blur(); startShow($('wish').value.trim() || t('defaultWish')); });
-  $('open').addEventListener('click', () => { setSound(true); startShow(gift.wish, { fresh: true }); });
-  $('skip').addEventListener('click', () => { if (mode === 'lab') { home(); return; } const w = player.departure('wish'); if (player.t < w) player.t = w; else player.t = player.show.duration; cues = cues.filter((c) => c.t >= player.t); });
-  $('again').addEventListener('click', () => { if (recording) return; const s = player.show; if (s.from) { player.lens = s.acts[0].lens; } begin(s, s.prevAct); });
+  $('wish').addEventListener('input', () => { words(); clearTimeout(typing); typing = setTimeout(() => { if (mode === 'live') rest(); }, 380); });
+  $('compose').addEventListener('submit', (e) => { e.preventDefault(); if (mode !== 'live') return; $('wish').blur(); if (counting) { toast(t('soon')); return; } startShow(typed() || t('defaultWish')); });
+  $('open').addEventListener('click', () => { setSound(true); startShow(gift.wish); });
+  $('skip').addEventListener('click', () => {
+    if (mode === 'lab') { home(); return; }
+    const id = player.frame().act.id;
+    if (id === 'sun') finish(); else leaveFor(id === 'wish' ? 'sun' : 'wish');
+  });
+  $('again').addEventListener('click', () => { if (!recording) startShow(wish); });
   $('another').addEventListener('click', () => {
     if (recording) return;
     if (gift) { gift = null; history.replaceState(null, '', location.pathname + location.search); }
-    $('wish').value = ''; clockKeys = null; flownKey = ''; setMode('live'); rest(); $('wish').focus({ preventScroll: true });
+    $('wish').value = ''; home(); $('wish').focus({ preventScroll: true });
   });
-  $('share').addEventListener('click', send); $('video').addEventListener('click', () => film().catch(() => { recording = false; $('video').disabled = false; toast(t('videoFailed')); }));
+  $('share').addEventListener('click', send); $('video').addEventListener('click', () => film().catch((e) => { console.error(e); toast(t('videoFailed')); }));
   $('sound').addEventListener('click', () => setSound(!sound.on));
   $('lang').addEventListener('click', () => chooseLang(lang === 'ko' ? 'en' : 'ko'));
 
   const demo = new Demo($('demo'), (d, g) => put($('demoOut'), t('whyDist', { d: `${d.toFixed(2)} m`, g: `${g.toFixed(2)} m` })));
-  const lab = new Lab({ planner, toast, preview: previewLab, fullShow: () => planNewYear($('wish').value.trim() || wish || t('defaultWish'), { fresh: true, dry: true }) });
+  const fullShow = async () => {
+    const steps = await stepsFor(greeted(), typed() || wish || t('defaultWish'), { fresh: true });
+    return (await planner.ask({ cmd: 'show', fleet: outdoor(fleetN), view: renderer.view, steps, state: null })).show;
+  };
+  $('labText').value = String(greeted());
+  const lab = new Lab({ planner, toast, preview: previewLab, fullShow });
   for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => { const d = $(b.dataset.open); d.showModal(); if (d.id === 'why') demo.start(); else { lab.labels(); lab.plan(); } });
   for (const d of document.querySelectorAll('dialog')) {
     d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
     d.addEventListener('close', () => demo.stop());
   }
   $('chaos').addEventListener('click', chaos);
-  chooseLang.after = () => { lab.labels(); lab.facts(); };
-
-  // Leaving the small-fleet preview.
+  chooseLang.after = () => { lab.labels(); lab.facts(); if (mode === 'live' && !typed()) { shown = countdown(); rest(); } };
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && (mode === 'lab' || mode === 'chaos') && !document.querySelector('dialog[open]')) home(); });
-  $('sky').addEventListener('click', () => { if (mode === 'lab') home(); });
 
   let resizing;
   addEventListener('resize', () => {
@@ -388,36 +597,35 @@ function wire() {
   });
   const vv = window.visualViewport;
   vv?.addEventListener('resize', () => { const k = Math.max(0, innerHeight - vv.height - vv.offsetTop); body.style.setProperty('--lift', k > 80 ? `${-k}px` : '0'); });
-  addEventListener('hashchange', () => { const g = decodeWish(location.hash); if (g) location.reload(); });
+  addEventListener('hashchange', () => { if (decodeWish(location.hash)) location.reload(); });
 }
-function home() { setMode('live'); rest(); }
-function setSound(on) { sound.enable(on); $('sound').setAttribute('aria-pressed', on); words(); try { localStorage.setItem('sound', on ? '1' : '0'); } catch { /* private mode */ } }
+function home() { clockKeys = null; flown = ''; setMode('live'); rest(); }
+function setSound(on) { sound.enable(on); $('sound').setAttribute('aria-pressed', on); words(); }
 function chooseLang(l) { setLang(l); words(); chooseLang.after?.(); try { localStorage.setItem('lang', l); } catch { /* private mode */ } }
 
 async function main() {
   let saved = null;
   try { saved = localStorage.getItem('lang'); } catch { /* private mode */ }
-  const asked = new URLSearchParams(location.search).get('lang');
-  setLang(asked || saved || (navigator.languages?.some((l) => l.startsWith('ko')) ? 'ko' : 'en'));
+  setFleet(firstFleet);
+  setLang(query.get('lang') || saved || (navigator.languages?.some((l) => l.startsWith('ko')) ? 'ko' : 'en'));
   try { renderer = new Renderer($('sky')); } catch (e) {
     console.error(e); body.dataset.mode = 'gift'; document.querySelector('#gift .say').textContent = t('noGl'); $('open').hidden = true; document.querySelector('#gift .hint').hidden = true;
     return;
   }
+  renderer.setNight(greeted());
   $('sky').addEventListener('webglcontextlost', (e) => { e.preventDefault(); window.__paused = true; });
   $('sky').addEventListener('webglcontextrestored', () => { renderer.setup(); window.__paused = false; });
   gift = decodeWish(location.hash);
   wire(); setMode(gift ? 'gift' : 'live');
-  if (new URLSearchParams(location.search).has('still')) window.__paused = true; // frame-by-frame capture
+  if (query.has('still')) window.__paused = true; // frame-by-frame capture
   requestAnimationFrame((ms) => { last = ms; tick(ms); });
-  await Promise.race([document.fonts.load('600 64px "Pretendard Variable"', '0123456789:'), wait(1500)]).catch(() => {});
-  if (gift) {
-    const r = await planner.ask({ cmd: 'fly', fresh: true, fleet: OUTDOOR, view: renderer.view, step: { id: 'pads', shape: { kind: 'pads' } } });
-    fleetN = OUTDOOR.n; loadFlight({ ...r, fleet: OUTDOOR }, LIVE_RATE, null);
-  } else rest();
+  await Promise.race([document.fonts.load('600 64px "Pretendard Variable"', '0123456789:D-'), wait(1500)]).catch(() => {});
+  if (gift) await raise(outdoor(firstFleet)); else rest();
   // Build the formations that never change while people are still typing.
-  const [a, b] = await Promise.all([year(26), year(27)]);
-  planner.ask({ cmd: 'warm', fleet: OUTDOOR, view: renderer.view, steps: newYearSteps({ year26: a, year27: b, wish: b, fresh: true }).filter((s) => s.key) }).catch(() => {});
+  while (!fleetN) await wait(50);
+  const steps = await stepsFor(greeted(), String(greeted()), {});
+  planner.ask({ cmd: 'warm', fleet: outdoor(fleetN), view: renderer.view, steps: steps.filter((s) => s.key) }).catch(() => {});
 }
 
-window.__lights = { advance, get mode() { return mode; }, get player() { return player; }, get hour() { return hour; }, set quality(q) { renderer.quality = q; } };
+window.__lights = { advance, player, star, get mode() { return mode; }, get hour() { return hour; }, get fleet() { return fleetN; }, get target() { return target; }, get pending() { return !!pending; }, set quality(q) { renderer.quality = q; settled = true; } };
 main();

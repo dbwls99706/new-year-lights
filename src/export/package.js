@@ -19,7 +19,7 @@ function yaml(show, pads) {
     uri: radio://0/80/2M/${cfAddress(i)}
     initial_position: [${pads[i * 3].toFixed(3)}, ${pads[i * 3 + 1].toFixed(3)}, 0.0]
     type: cf21`).join('\n');
-  return `# Robots for the 2027 Lights show. Replace the "robots" section of your own
+  return `# Robots for the New Year Lights show. Replace the "robots" section of your own
 # crazyswarm2/crazyflie/config/crazyflies.yaml with this one, keep the rest of
 # that file, and put your real radio channel and addresses in the uri fields.
 robots:
@@ -28,7 +28,7 @@ ${robots}
 }
 
 const FLY = `#!/usr/bin/env python3
-"""Flies the 2027 Lights show with Crazyswarm2.
+"""Flies the New Year Lights show with Crazyswarm2.
 
 Rehearse in simulation first:
     ros2 launch crazyflie launch.py backend:=sim
@@ -102,8 +102,8 @@ if __name__ == '__main__':
     main()
 `;
 
-const readme = (s, m) => `2027 Lights flight package
-==========================
+const readme = (s, m) => `New Year Lights flight package
+==============================
 ${m.drones} Crazyflies, "${s.text}", ${m.duration.toFixed(1)} s
 
 Arena needed     ${m.arena.map((v) => v.toFixed(1)).join(' x ')} m (width x depth x height), plus your safety margin
@@ -159,7 +159,7 @@ export async function crazyswarmPackage(show, text) {
     { name: 'show.json', data: `${JSON.stringify({ text, ...facts, hover: pads[2], pads: Array.from({ length: n }, (_, i) => [pads[i * 3], pads[i * 3 + 1], 0].map((v) => +v.toFixed(4))) }, null, 1)}\n` },
   ];
   for (let i = 0; i < n; i++) files.push({ name: `trajectories/${cfName(i)}.csv`, data: trajectoryCsv(piecesFor(show, i)) });
-  return zip(files.map((f) => ({ ...f, name: `2027-lights-crazyswarm2/${f.name}` })));
+  return zip(files.map((f) => ({ ...f, name: `new-year-lights-crazyswarm2/${f.name}` })));
 }
 
 /**

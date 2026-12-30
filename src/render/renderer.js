@@ -1,7 +1,7 @@
-// WebGL2 renderer. No libraries: a sky, a sea that reflects it, 2,027 lights.
+// WebGL2 renderer. No libraries: a sky, a sea that reflects it, and a few thousand lights.
 import * as G from './shaders.js';
 import { STARS, STAR_COUNT } from '../../data/stars.js';
-import { PLANETS, direction, equatorial, skyMatrix } from './ephemeris.js';
+import { PLANETS, direction, equatorial, magnitude, setNight, skyMatrix } from './ephemeris.js';
 import { drawShore } from './shore.js';
 
 const LEVELS = 7;
@@ -19,6 +19,7 @@ export class Renderer {
 
   setup() {
     const gl = this.gl;
+    this.shoreKey = '';
     this.prog = {
       sky: this.program(G.QUAD_VS, G.SKY_FS), star: this.program(G.STAR_VS, G.STAR_FS),
       drone: this.program(G.DRONE_VS, G.DRONE_FS), spark: this.program(G.SPARK_VS, G.SPARK_FS),
@@ -29,7 +30,7 @@ export class Renderer {
     this.initStars();
     this.droneVao = gl.createVertexArray();
     gl.bindVertexArray(this.droneVao);
-    this.buffers = [3, 3, 3, 3, 3, 3, 1].map((size, i) => {
+    this.buffers = [3, 3, 3, 3, 3, 3, 1, 3].map((size, i) => {
       const b = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.enableVertexAttribArray(i);
@@ -42,6 +43,7 @@ export class Renderer {
     this.bound = {};
     this.size = [0, 0];
     this.shore = gl.createTexture();
+    if (this.year) this.setNight(this.year);
   }
 
   program(vs, fs) {
@@ -69,20 +71,30 @@ export class Renderer {
       a[i * 4 + 2] = v.getUint8(i * 6 + 4) / 30 - 2;
       a[i * 4 + 3] = v.getUint8(i * 6 + 5) / 85 - 0.5;
     }
-    PLANETS.forEach((p, k) => {
-      const e = equatorial(p.name, 4), i = STAR_COUNT + k;
-      a[i * 4] = ((Math.atan2(e[1], e[0]) / (2 * Math.PI)) + 1) % 1;
-      a[i * 4 + 1] = Math.asin(e[2]) / (Math.PI / 2);
-      a[i * 4 + 2] = p.mag; a[i * 4 + 3] = p.name === 'mars' ? 1.4 : 0.5;
-    });
+    this.starData = a;
     this.starCount = STAR_COUNT + PLANETS.length;
     this.starVao = gl.createVertexArray();
     gl.bindVertexArray(this.starVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    this.starBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.starBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
+  }
+
+  /** Which New Year's night to show: moves the moon, the sun and the planets. */
+  setNight(year) {
+    setNight(year); this.year = year;
+    const gl = this.gl, a = this.starData;
+    PLANETS.forEach((name, k) => {
+      const e = equatorial(name, 4), i = (STAR_COUNT + k) * 4;
+      a[i] = ((Math.atan2(e[1], e[0]) / (2 * Math.PI)) + 1) % 1;
+      a[i + 1] = Math.asin(e[2]) / (Math.PI / 2);
+      a[i + 2] = magnitude(name, 4); a[i + 3] = name === 'mars' ? 1.4 : 0.5;
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.starBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
   }
 
   /** Lens for the current shape of the window. */
@@ -141,9 +153,9 @@ export class Renderer {
   }
 
   /** Uploads per-drone data. Arrays already bound are skipped. */
-  bind({ from, to, colA, colB, norA, norB, flags }) {
+  bind({ from, to, goal, colA, colB, norA, norB, flags }) {
     const n = to.length / 3, gl = this.gl, zero = this.zero?.length === n * 3 ? this.zero : (this.zero = new Float32Array(n * 3));
-    const list = [from || to, to, colA || colB, colB, norA || zero, norB || zero, flags || zero.subarray(0, n)];
+    const list = [from || to, to, colA || colB, colB, norA || zero, norB || zero, flags || (this.none?.length === n ? this.none : (this.none = new Float32Array(n))), goal || to];
     list.forEach((a, i) => {
       if (this.bound[i] === a) return;
       this.bound[i] = a;
@@ -196,7 +208,7 @@ export class Renderer {
     this.common = {
       uLens: [v.t, v.aspect, v.horizon], uCam: [s.sway || 0, s.distance, 7], uSun: sun, uMoon: moon, uSky: skyMatrix(s.hour),
       uTime: s.time % 1000, uRes: [w, h], uPx: Math.max(1, h / 900), uDawn: dawn, uFade: (1 - step(-14, -3.5, alt)) * 0.98 + 0.02,
-      uMove: s.move || [0, 0, 0, 0], uBeta: s.beta || [1, 1, 1, 1], uSweep: s.sweep || [1e6, 1, 0], uDim: s.dim ?? 1, uAlarm: s.alarm || 0, uBig: s.big || 1,
+      uMove: s.move || [0, 0, 0, 0], uBeta: s.beta || [1, 1, 1, 1], uSweep: s.sweep || [1e6, 1, 0], uDim: s.dim ?? 1, uAlarm: s.alarm || 0, uBig: s.big || 1, uTurn: s.turn || [-1, -1], uStar: s.star || [-1, 0],
       uMip: Math.max(0, Math.log2(h / 2 / 300)) + 1, uExposure: 1.12 - 0.3 * dawn,
       uShoreBox: [this.shoreHeight, 1, s.shore ?? 1, step(-6, 2, alt)],
     };
