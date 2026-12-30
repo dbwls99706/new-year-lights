@@ -2,13 +2,13 @@ export const LANGS = ['ko', 'en'];
 
 const T = {
   ko: {
-    title: 'New Year Lights - 드론이 밤하늘에 쓰는 새해 소원',
+    title: 'New Year Lights - 드론을 타고 보는 새해 드론 쇼',
     sound: '소리', soundOn: '소리 켜짐', soundOff: '소리 꺼짐', switchTo: 'English',
     countdown: '{y}년까지 남은 시간', arrived: '{y}년이 왔습니다', days: 'D-{n}',
     joined: '{n}번째 드론이 합류했습니다', soon: '곧 자정입니다. 새해가 되면 이 소원을 씁니다.',
     place: '울산 간절곶 앞바다',
     wishLabel: '새해 소원', placeholder: '새해 소원을 써보세요',
-    lead: '드론 {n}대가 입력하는 대로 밤하늘에 씁니다.',
+    lead: '입력하는 대로 드론 {n}대가 씁니다. 드론을 누르면 탈 수 있습니다.',
     fly: '쇼 시작하기', planning: '비행 계획 세우는 중',
     board: '드론에 타기', aboard: '{n}번 드론에 탔습니다', boardThis: '{n}번 드론에 타기', hop: '다른 드론으로', alight: '내리기',
     beside: '바로 옆 드론', pace: '속도', height: '고도', lookRound: '끌어서 둘러보고, 다른 드론을 누르면 옮겨 탑니다.',
@@ -45,13 +45,13 @@ const T = {
     failed: '비행 계획을 세우지 못했습니다. 다시 시도해 주세요.', blank: '드론이 쓸 수 있는 글자를 입력하세요.',
   },
   en: {
-    title: 'New Year Lights - drones write your wish across the sky',
+    title: 'New Year Lights - a drone show you can ride in',
     sound: 'Sound', soundOn: 'Sound on', soundOff: 'Sound off', switchTo: '한국어',
     countdown: 'Until {y}', arrived: 'It is {y}', days: '{n} days',
     joined: 'Drone {n} has joined', soon: 'Almost midnight. The drones will write it as the year begins.',
     place: 'off Ganjeolgot, Korea',
     wishLabel: 'Your wish', placeholder: 'Write a New Year wish',
-    lead: '{n} drones write it across the sky as you type.',
+    lead: '{n} drones write it as you type. Tap one to ride it.',
     fly: 'Start the show', planning: 'Planning the flight',
     board: 'Ride a drone', aboard: 'You are on drone {n}', boardThis: 'Ride drone {n}', hop: 'Switch drones', alight: 'Get off',
     beside: 'Next drone', pace: 'Speed', height: 'Altitude', lookRound: 'Drag to look around. Tap another drone to jump to it.',

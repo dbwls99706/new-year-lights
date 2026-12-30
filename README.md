@@ -2,13 +2,25 @@
 
 [한국어](README.ko.md)
 
-**As many drones as the year write your wish across the New Year sky, and no two of them can collide.**
+**Ride along with 2,027 drones as they write your wish across the New Year sky. No two of them can collide.**
 
-**Open the sky: https://dbwls99706.github.io/new-year-lights/**
+**Get on one: https://dbwls99706.github.io/new-year-lights/?ride**
 
-![The drones count down to 2027, draw a red sheep, a wish and the first sunrise, then one more drone joins and they wait for 2028](docs/show.webp)
+**Or watch from the shore: https://dbwls99706.github.io/new-year-lights/**
+
+![Taking off from the sea among 2,027 drones, pulling back to see them write Happy New Year, then a red sheep and the first sunrise](docs/ride.webp)
+
+![The same drones from the shore as the year turns](docs/shore.jpg)
 
 Type a wish. The swarm writes it as you type. Start the show and it carries your words from the last minute of the old year to the first sunrise of the new one. Then send the sky to someone as a link: it opens with the drones on their pads, waiting for them.
+
+## Ride one
+
+Tap any drone in the sky, or press "Ride a drone". The camera leaves the shore and catches it, and you fly with the swarm while it breaks up and forms the next shape around you. Drag to look around, scroll or pinch to pull back, tap another drone to jump across.
+
+What you see is the flight plan itself. The drones pass as close as they are planned to pass, they lean the way they accelerate, and the distance to the one beside you is measured every frame. Flights run at about the speed the real ones would.
+
+Behind you is the shore, with everyone holding up their phones.
 
 ## One more every year
 
@@ -100,7 +112,7 @@ If you do fly it, please open an issue with a video.
 ```
 src/planner/      who goes where, timing, the collision proof
 src/formations/   text, the sheep, the sun
-src/render/       WebGL2 sky, sea and lights, and where the stars are
+src/render/       WebGL2 sky, sea, lights and airframes, and where the stars are
 src/export/       polynomials, Crazyswarm2 and Skybrush packages, zip
 src/app/          interface, sound, sharing, Korean and English
 ```

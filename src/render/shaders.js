@@ -256,9 +256,10 @@ void main() {
   vec3 p = vec3((h(i) - .5) * 620., -uWater.z - 42. - 130. * back * back, 2. + 13. * back + h(i + 7.));
   p.x += (h(floor(i / 9.) + 50.) - .5) * 60.;
   vec4 q = project(p - uEye);
-  gl_Position = q.w < 1. ? vec4(2., 2., 0., 1.) : vec4(q.xy / q.w, layer(q.w), 1.);
+  if (q.w < 20.) { gl_Position = vec4(0., 0., 2., 1.); gl_PointSize = 1.; vC = vec3(0.); return; } // a hidden point still has a size
+  gl_Position = vec4(q.xy / q.w, layer(q.w), 1.);
   float lamp = step(.965, h(i + 3.)), s = mix(.34, .8, lamp) * .5 * uRes.y / (q.w * uLens.x);
-  gl_PointSize = max(s, 1.4) * 3.; 
+  gl_PointSize = min(max(s, 1.4) * 3., 24.);
   float wink = .55 + .45 * sin(uTime * (.4 + h(i + 9.) * 1.3) + i);
   vC = mix(mix(vec3(.72, .84, 1.), vec3(1., .82, .6), h(i + 2.)) * wink * 1.5, vec3(1., .58, .24) * 4., lamp) * min(1., s / 1.4 + .25);
 }`;

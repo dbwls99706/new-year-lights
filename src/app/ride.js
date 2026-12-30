@@ -37,9 +37,9 @@ export class Ride {
   /** The bearing from which this drone has the rest of the swarm behind it. */
   best(i) {
     const p = this.now, n = p.length, at = this.at(i);
-    let x = 0, y = 0;
-    for (let j = 0; j < n; j += 3) { x += p[j]; y += p[j + 1]; }
-    x = (x * 3) / n - at[0]; y = (y * 3) / n - at[1];
+    let x = 0, y = 0, z = 0;
+    for (let j = 0; j < n; j += 3) { x += p[j]; y += p[j + 1]; z += p[j + 2]; }
+    x = (x * 3) / n - at[0]; y = (y * 3) / n - at[1]; this.above = (z * 3) / n - at[2];
     const d = Math.hypot(x, y) + 6, side = Math.abs(x / d) < 0.42 ? (x < 0 ? -0.42 : 0.42) : x / d;
     // Mostly along the formation, a little out to sea, never square on.
     this.crowd = [x, y];
@@ -47,7 +47,7 @@ export class Ride {
   }
 
   look(dx, dy) { this.angle -= dx; this.rise = Math.min(1.45, Math.max(-0.7, this.rise + dy)); this.idle = 0; }
-  pull(f) { this.zoomed = true; this.zoom = Math.min(70, Math.max(1.8, this.zoom * f)); this.idle = 0; }
+  pull(f) { this.zoomed = true; this.zoom = Math.min(240, Math.max(1.8, this.zoom * f)); this.idle = 0; }
 
   /** Where every drone is, and a moment before and after, to see how it leans. */
   read(show, t) {
@@ -81,6 +81,11 @@ export class Ride {
     this.reach += (want - this.reach) * (1 - Math.exp(-dt * (free ? 0.7 : 7)));
     if (free) this.zoom = this.reach;
 
+    // Pulled right back, the seat looks at the whole swarm and not at one drone.
+    this.best(i);
+    const wide = smooth(18, 110, this.reach);
+    this.focus = [this.focus[0] + this.crowd[0] * wide, this.focus[1] + this.crowd[1] * wide, this.focus[2] + (this.above - this.reach * 0.07) * wide];
+
     const e = smoother(this.k), ca = Math.cos(this.angle), sa = Math.sin(this.angle), cr = Math.cos(this.rise), sr = Math.sin(this.rise);
     const seat = [this.focus[0] + sa * cr * this.reach, this.focus[1] - ca * cr * this.reach, Math.max(1.2, this.focus[2] + sr * this.reach)];
     const from = [shore.sway, -shore.distance, 7];
@@ -89,7 +94,7 @@ export class Ride {
     const aim = [this.focus[0] - eye[0], this.focus[1] - eye[1], this.focus[2] + 0.1 - eye[2]], d = Math.hypot(...aim) || 1;
     // The drone sits a little to one side, so the swarm fills the rest.
     const c = this.crowd || [0, 0], to = Math.atan2(c[0], c[1]), away = Math.hypot(c[0], c[1]);
-    const lean = Math.max(-0.2, Math.min(0.2, near(Math.atan2(aim[0], aim[1]), to) * 0.5)) * smooth(3, 20, away) * e * smooth(4, 8, this.idle) * Math.min(1, shore.aspect / 1.6);
+    const lean = (1 - wide) * Math.max(-0.2, Math.min(0.2, near(Math.atan2(aim[0], aim[1]), to) * 0.5)) * smooth(3, 20, away) * e * smooth(4, 8, this.idle) * Math.min(1, shore.aspect / 1.6);
     this.lean = (this.lean || 0) + (lean - (this.lean || 0)) * (1 - Math.exp(-dt * 0.9));
     const yaw = Math.atan2(aim[0], aim[1]) + this.lean, pitch = Math.asin(aim[2] / d), w = smooth(0, 0.5, e);
     const cam = {

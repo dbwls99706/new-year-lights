@@ -159,7 +159,7 @@ function rest() {
 
 /** Formations worth being inside of, one after another. */
 let touring = false, tourHour = REST_HOUR;
-const HOURS = { animal: 1.95, wish: 3.6, sun: 7.32, year: 0.05 }; // each has its own time of the night
+const HOURS = { animal: 1.95, wish: 3.6, sun: 7.62, year: 0.05 }; // each has its own time of the night
 async function tour() {
   if (touring) return;
   touring = true;
@@ -167,11 +167,11 @@ async function tour() {
     const text = () => typed() || t('defaultWish');
     for (let k = 0; ride.on && mode === 'live'; k++) {
       await landed();
-      for (let i = 0; i < 34 && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
+      for (let i = 0; i < (lastAct()?.id === 'sun' ? 80 : 34) && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
       if (!ride.on || mode !== 'live') break;
       const steps = await stepsFor(greeted(), text());
       if (!steps) break;
-      const order = ['animal', 'wish', 'sun', 'year'].map((id) => steps.find((s) => s.id === id)).filter(Boolean), step = order[k % order.length];
+      const order = ['animal', 'sun', 'year', 'wish'].map((id) => steps.find((s) => s.id === id)).filter(Boolean), step = order[k % order.length];
       tourHour = HOURS[step.id];
       const next = step.id === 'sun' ? { ...step, motion: null, frame: { tall: 0.4 } } : step;
       fly({ key: `tour/${k}/${step.id}/${bucket()}`, step: async () => next });
@@ -546,7 +546,7 @@ function aboard(dt, s, f, v) {
   const shore = { sway: s.sway, distance: s.distance, t: v.t, horizon: v.horizon, aspect: v.aspect };
   cam = ride.active ? ride.update(dt, show, time, shore, rate, { from: f.data.colA || f.data.colB, to: f.data.colB, k, dim: s.dim }, !!f.flight) : null;
   if (!cam) { cam = { eye: [s.sway, -s.distance, 7], yaw: 0, pitch: 0, t: v.t, shift: v.horizon }; return; }
-  const e = ride.k * ride.k;
+  const e = ride.k * ride.k * Math.exp(-(((ride.reach || 0) / 60) ** 2)); // lamps this close would dazzle
   Object.assign(s, { cam, bodies: ride.bodies, dim: s.dim * (1 - 0.45 * e), glow: 1 });
   if (!ride.on) return;
   put($('height'), `${ride.stats.height.toFixed(0)} m`); put($('pace'), `${ride.stats.speed.toFixed(1)} m/s`); put($('beside'), `${ride.stats.nearest.toFixed(2)} m`);
