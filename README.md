@@ -22,6 +22,20 @@ What you see is the flight plan itself. The drones pass as close as they are pla
 
 Behind you is the shore, with everyone holding up their phones.
 
+### Fly it yourself
+
+Press "Take the controls", or just press W. Your drone leaves the programme, backs out until you can see what the others are writing, and waits for you.
+
+![Your drone in front of 2027, written by the others](docs/fly.jpg)
+
+- **Keyboard**: W A S D to fly, E and Q for up and down, Shift to go fast, drag to look around.
+- **Phone**: two thumbs, laid out like a drone remote. Left climbs and turns, right moves.
+- **Gamepad**: the same two sticks.
+
+Fly gently and the others make way. They leave you about 2.5 m on every side, close up behind you and go back to their places. They can only accelerate so hard, though. At full speed (20 m/s) they fail to get clear about six times in ten. You go down together, and whoever is underneath may be hit as well. Fallen drones take off again after a few seconds.
+
+Making way is a map from distance to distance: a drone $d$ metres from your path moves to $g + d\,(1 - g/R)$, with $g = 2.4$ and $R = 7$. On paper that clears a tube around you and leaves any two others at least 66% of the gap they had. With real limits (3 m/s² to make way, 9 when it gets tight) they lag behind the formula, so they also mind each other. In 25 passes at 10 m/s nobody touched, and the closest two others came to 0.65 m, with airframes half a metre across.
+
 ## Send it as a letter
 
 Type a wish and press "Send as a letter" for a link. A chat previews it with 2027 and nothing else, so the wish stays a surprise. Whoever opens it finds the drones holding 2027 in the sky, and when they press "Open the wish" the number turns into what you wrote. They can write one back from there.
@@ -120,7 +134,7 @@ src/planner/      who goes where, timing, the collision proof
 src/formations/   text, the sheep, the sun
 src/render/       WebGL2 sky, sea, lights and airframes, and where the stars are
 src/export/       polynomials, Crazyswarm2 and Skybrush packages, zip
-src/app/          interface, sound, sharing, Korean and English
+src/app/          interface, riding and flying, crashes, sound, sharing, Korean and English
 ```
 
 ## Credits

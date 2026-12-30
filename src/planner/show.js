@@ -204,11 +204,12 @@ export function planShow(steps, fleet, view, state = null, onStep) {
 
 /** Position of every drone at show time t: where the plan puts it, unless it has crashed. */
 export function positionsAt(show, t, out = new Float32Array(show.fleet.n * 3)) {
-  follow(show, t, out);
+  plannedAt(show, t, out);
   return show.wreck ? show.wreck.place(out, t) : out;
 }
 
-function follow(show, t, out) {
+/** Where the plan puts every drone, whatever has happened to it since. */
+export function plannedAt(show, t, out = new Float32Array(show.fleet.n * 3)) {
   const time = Math.min(Math.max(t, 0), show.duration);
   const seg = show.segments.find((s) => time <= s.t1) || show.segments.at(-1);
   const act = show.acts[seg.act], span = seg.t1 - seg.t0;

@@ -5,8 +5,9 @@ import { positionsAt } from '../planner/show.js';
 import { rng } from '../planner/sampling.js';
 
 export const FLYING = 0, FALLING = 1, AFLOAT = 2;
-const DT = 1 / 60, G = 9.81, DRAG = G / 16 ** 2; // a dead quadcopter tops out near 16 m/s
-const CELL = 1.1, TABLE = 8192, BOUNCE = 0.35, WATER = 0.05;
+export const DT = 1 / 60, WATER = 0.05;
+const G = 9.81, DRAG = G / 16 ** 2; // a dead quadcopter tops out near 16 m/s
+const CELL = 1.1, TABLE = 8192, BOUNCE = 0.35;
 
 const slot = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (TABLE - 1);
 
@@ -37,6 +38,8 @@ export class Crash {
   }
 
   get falling() { return this.down - this.wet; }
+  /** The time that goes with hitAt and wetAt, at show time t. */
+  at(t) { return t; }
   /** Nobody is in trouble any more. */
   get over() { return this.t >= this.end && !this.falling; }
   /** And those afloat have drifted far enough apart to take off again. `hurry` speeds that up. */
@@ -90,6 +93,7 @@ export class Crash {
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
         for (let j = head[slot(x + dx, y + dy, z + dz)]; j >= 0; j = next[j]) {
           if (state[i] === FALLING && state[j] === FALLING) continue; // both past saving
+          if (this.apart(i, j)) continue;
           const b = j * 3, px = was[b] - was[a], py = was[b + 1] - was[a + 1], pz = was[b + 2] - was[a + 2];
           const ex = pos[b] - pos[a] - px, ey = pos[b + 1] - pos[a + 1] - py, ez = pos[b + 2] - pos[a + 2] - pz, ee = ex * ex + ey * ey + ez * ez;
           const s = ee > 1e-12 ? Math.min(1, Math.max(0, -(px * ex + py * ey + pz * ez) / ee)) : 0, qx = px + ex * s, qy = py + ey * s, qz = pz + ez * s;
@@ -99,6 +103,9 @@ export class Crash {
       const c = slot(x, y, z); next[i] = head[c]; head[c] = i;
     }
   }
+
+  /** Pairs known to be clear of each other. */
+  apart() { return false; }
 
   hit(i, j, x, y, z) {
     const { vel, pos, state } = this, r = this.random, a = i * 3, b = j * 3, d = Math.hypot(x, y, z) || 1, m = [x / d, y / d, z / d];

@@ -32,6 +32,10 @@
   </div>
 </header>
 
+<p id="way" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span></span></p>
+
+<div id="sticks" aria-hidden="true"><p id="stickL"><i></i><span data-t="stickL"></span></p><p id="stickR"><i></i><span data-t="stickR"></span></p></div>
+
 <div id="clock" aria-hidden="true"><time></time><span></span></div>
 
 <main>
@@ -70,14 +74,15 @@
   <section id="aboard">
     <div class="read">
       <p id="seat"></p>
-      <p class="note" data-t="lookRound"></p>
+      <p id="how" class="note"></p>
+      <p id="yield" class="note"></p>
     </div>
     <dl>
       <div><dt data-t="beside"></dt><dd id="beside"></dd></div>
       <div><dt data-t="pace"></dt><dd id="pace"></dd></div>
       <div><dt data-t="height"></dt><dd id="height"></dd></div>
     </dl>
-    <p class="act"><button id="hop" type="button" class="hollow" data-t="hop"></button><button id="alight" type="button" class="quiet" data-t="alight"></button></p>
+    <p class="act"><button id="pilot" type="button" class="solid"></button><button id="hop" type="button" class="hollow" data-t="hop"></button><button id="alight" type="button" class="quiet" data-t="alight"></button></p>
   </section>
 
   <section id="done">

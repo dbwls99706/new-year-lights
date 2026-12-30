@@ -1,6 +1,6 @@
 // Turns a flight plan and a time into something the renderer can draw.
 import { beta } from '../planner/timing.js';
-import { driftAt, positionsAt } from '../planner/show.js';
+import { driftAt, plannedAt, positionsAt } from '../planner/show.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
@@ -47,11 +47,13 @@ export class Player {
    */
   stateAt(t) {
     const show = this.show, seg = this.segmentAt(t), act = show.acts[seg.act], prev = show.acts[seg.act - 1] || show.prevAct;
+    // Someone out flying by hand is the plan's business only where the plan expects them.
+    const where = show.wreck && !show.wreck.loose ? positionsAt : plannedAt;
     const n = act.pos.length, pace = seg.rate || this.rate, e = 0.004;
-    const pos = Float32Array.from(positionsAt(show, t)), rest = seg.kind === 'hold' && !act.motion;
+    const pos = Float32Array.from(where(show, t)), rest = seg.kind === 'hold' && !act.motion;
     let vel = null, room = 1;
     if (!rest) {
-      const a = Float32Array.from(positionsAt(show, Math.max(seg.t0, t - e))), b = Float32Array.from(positionsAt(show, Math.min(seg.t1, t + e)));
+      const a = Float32Array.from(where(show, Math.max(seg.t0, t - e))), b = Float32Array.from(where(show, Math.min(seg.t1, t + e)));
       const span = Math.min(seg.t1, t + e) - Math.max(seg.t0, t - e);
       vel = new Float32Array(n);
       let top = 0;
@@ -70,7 +72,7 @@ export class Player {
       nor = nor.map((v, i) => (i % 3 === 0 ? c * v - s * act.nor[i + 1] : i % 3 === 1 ? s * act.nor[i - 1] + c * v : v));
     }
     // Drones on the water have gone dark; they light up again as they take off.
-    if (show.wreck) col = col.map((v, i) => (show.wreck.state[(i / 3) | 0] ? v * 0.05 : v));
+    if (show.wreck && !show.wreck.loose) col = col.map((v, i) => (show.wreck.state[(i / 3) | 0] ? v * 0.05 : v));
     return { pos, vel, coast: Math.max(0.05, Math.min(0.42, room)), act: { col, norEnd: nor, end: pos } };
   }
 
@@ -93,7 +95,7 @@ export class Player {
       const from = show.acts[seg.act - 1]?.end || show.from;
       if (seg.kind === 'drift') {
         const [c, s] = driftAt(t - seg.t0, f), [c0, s0] = driftAt(t - seg.t0 - back, f);
-        return { ...out, b: s, data: { from, to: f.coast, goal: act.begin, ...colours }, beta: [c, c0, 0, 1], turn: [s, s0] };
+        return { ...out, b: s, data: { from, to: f.coast, goal: act.begin, ...colours, wreck: show.wreck }, beta: [c, c0, 0, 1], turn: [s, s0] };
       }
       return { ...out, b, data: { from, to: act.begin, ...colours, wreck: show.wreck }, beta: [b, b0, 0, 1] };
     }

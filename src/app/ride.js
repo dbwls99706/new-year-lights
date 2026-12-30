@@ -19,6 +19,7 @@ export class Ride {
     this.data = new Float32Array(MOST * 10); this.bodies = { data: this.data, count: 0 };
     this.stats = { height: 0, speed: 0, nearest: 0 };
     this.now = this.back = this.fore = null;
+    this.hands = false; this.rush = this.face = 0; // somebody is flying it, and how fast
   }
 
   /** Away from the shore, or still on the way back to it. */
@@ -28,7 +29,7 @@ export class Ride {
     if (this.on && this.index >= 0) { // from one drone to another
       const p = this.at(i); this.shift = this.focus.map((v, k) => v - p[k]); this.hop = 0;
     } else { this.rise = 0.24; this.zoom = this.reach = SEAT; this.shift = [0, 0, 0]; this.hop = 1; this.coast = 0; this.zoomed = false; this.lean = 0; this.angle = this.best(i); }
-    this.index = i; this.on = true; this.idle = 9;
+    this.index = i; this.on = true; this.idle = 9; this.face = 7; this.mark = -1;
     if (this.calm) { this.k = 1; this.hop = 1; }
   }
 
@@ -47,8 +48,33 @@ export class Ride {
     return Math.atan2(-side * 1.12, Math.max(0.24, y / d + 0.66));
   }
 
+  /** Backing out: nobody can be hit on the way. */
+  get leaving() { return this.hands && this.face > 0; }
+
+  /** Flown by hand: the seat stays behind, turns with the sticks, and the drone is told where to go. */
+  steer(dt, c, speed) {
+    // To begin with it backs out in front of the others, until all of them can be
+    // seen, and waits there. Touching anything ends that.
+    if (c.ahead || c.side || c.up || c.turn || this.idle < 0.2 || !this.crowd) this.face = 0;
+    if (this.face > 0) {
+      this.face -= dt;
+      // Square on to the one nearest the middle, so that straight ahead is where the lights are.
+      const here = this.at(this.index), mid = [here[0] + this.crowd[0], here[1] + this.crowd[1], here[2] + this.above], p = this.now;
+      if (this.mark < 0) for (let j = 0, best = Infinity; j < p.length; j += 3) { const q = (p[j] - mid[0]) ** 2 + (p[j + 1] - mid[1]) ** 2 + (p[j + 2] - mid[2]) ** 2; if (q < best && j !== this.index * 3) { best = q; this.mark = j / 3; } }
+      const [x, y, z] = this.at(this.mark).map((v, k) => v - here[k]), to = [x, y - (this.narrow ? 105 : 74), z], d = Math.hypot(...to), v = Math.min(19, 1.3 * d) / (d || 1);
+      if (Math.hypot(x, y) > 4) this.angle += near(this.angle, -Math.atan2(x, y)) * (1 - Math.exp(-dt * 3));
+      if (d < 2) this.face = 0;
+      return to.map((q) => q * v);
+    }
+    this.angle -= (1.9 * c.turn + 0.75 * c.side * (c.ahead < -0.1 ? -0.4 : 1)) * dt;
+    const m = Math.hypot(c.ahead, c.side), v = m > 0 ? speed(m) / m : 0, s = Math.sin(this.angle), k = Math.cos(this.angle);
+    this.rush += ((m > 0.76 ? (m - 0.75) * 4 : 0) - this.rush) * (1 - Math.exp(-dt * 2.4));
+    return [(-s * c.ahead + k * c.side) * v, (k * c.ahead + s * c.side) * v, 0.72 * Math.sign(c.up) * speed(Math.abs(c.up))];
+  }
+  grab(on) { this.hands = on; this.face = 7; this.mark = -1; if (on) { this.idle = 1; this.zoomed = true; this.zoom = 3.7; this.rise = Math.min(0.5, Math.max(0.12, this.rise)); } else { this.zoomed = false; this.idle = 3; } }
+
   look(dx, dy) { this.angle -= dx; this.rise = Math.min(1.45, Math.max(-0.7, this.rise + dy)); this.idle = 0; }
-  pull(f) { this.zoomed = true; this.zoom = Math.min(240, Math.max(1.8, this.zoom * f)); this.idle = 0; }
+  pull(f) { this.zoomed = true; this.zoom = Math.min(this.hands ? 14 : 240, Math.max(1.8, this.zoom * f)); this.idle = 0; }
 
   /** Where every drone is, and a moment before and after, to see how it leans. */
   read(show, t) {
@@ -68,6 +94,7 @@ export class Ride {
     const pos = this.read(show, t), i = Math.min(this.index, show.fleet.n - 1), h = 0.12;
     positionsAt(show, Math.max(0, t - h), this.back); positionsAt(show, Math.min(show.duration, t + h), this.fore);
     if (!this.coast) this.coast = shore.distance;
+    this.narrow = shore.aspect < 0.85;
     if (!this.on) this.coast += (shore.distance - this.coast) * (1 - smooth(0, 0.6, this.k));
 
     // The drone, or a point sliding from the last one to this one.
@@ -76,9 +103,10 @@ export class Ride {
     this.focus = p.map((v, k) => v + this.shift[k] * s);
     this.idle += dt;
     // Left alone, the seat turns slowly to keep the swarm in view.
-    if (this.on && !this.calm) { const w = smooth(4, 8, this.idle); this.angle += near(this.angle, this.best(i) + 0.22 * Math.sin((this.sway = (this.sway || 0) + dt * 0.21))) * (1 - Math.exp(-dt * 0.42 * w)); }
+    if (!this.hands) this.rush *= Math.exp(-dt * 2.4);
+    if (this.on && !this.calm && !this.hands) { const w = smooth(4, 8, this.idle); this.angle += near(this.angle, this.best(i) + 0.22 * Math.sin((this.sway = (this.sway || 0) + dt * 0.21))) * (1 - Math.exp(-dt * 0.42 * w)); }
     // While the swarm hangs still the seat falls back to take it in, and closes up again to fly.
-    const free = this.idle > 5 && !this.zoomed && this.on, want = free ? (moving ? SEAT : 7.5) : this.zoom;
+    const free = this.idle > 5 && !this.zoomed && this.on, want = free ? (moving ? SEAT : 7.5) : this.zoom + (this.calm ? 0 : 1.1 * this.rush);
     this.reach += (want - this.reach) * (1 - Math.exp(-dt * (free ? 0.7 : 7)));
     if (free) this.zoom = this.reach;
 
@@ -88,8 +116,8 @@ export class Ride {
     this.focus = [this.focus[0] + this.crowd[0] * wide, this.focus[1] + this.crowd[1] * wide, this.focus[2] + (this.above - this.reach * 0.07) * wide];
 
     // A knock is felt in the seat, briefly.
-    const wreck = show.wreck, shaken = !this.calm && wreck?.state[i] === FALLING ? Math.exp(-(t - wreck.hitAt[i]) * 2.2) : 0;
-    if (shaken > 0.01) this.focus = this.focus.map((v, k) => v + 0.13 * shaken * Math.sin(t * (31 + k * 7) + k * 2));
+    const wreck = show.wreck, clock = wreck ? wreck.at(t) : t, shaken = !this.calm && wreck?.state[i] === FALLING ? Math.exp(-(clock - wreck.hitAt[i]) * 2.2) : 0;
+    if (shaken > 0.01) this.focus = this.focus.map((v, k) => v + 0.13 * shaken * Math.sin(clock * (31 + k * 7) + k * 2));
 
     const e = smoother(this.k), ca = Math.cos(this.angle), sa = Math.sin(this.angle), cr = Math.cos(this.rise), sr = Math.sin(this.rise);
     const seat = [this.focus[0] + sa * cr * this.reach, this.focus[1] - ca * cr * this.reach, Math.max(1.2, this.focus[2] + sr * this.reach)];
@@ -99,15 +127,15 @@ export class Ride {
     const aim = [this.focus[0] - eye[0], this.focus[1] - eye[1], this.focus[2] + 0.1 - eye[2]], d = Math.hypot(...aim) || 1;
     // The drone sits a little to one side, so the swarm fills the rest.
     const c = this.crowd || [0, 0], to = Math.atan2(c[0], c[1]), away = Math.hypot(c[0], c[1]);
-    const lean = (1 - wide) * Math.max(-0.2, Math.min(0.2, near(Math.atan2(aim[0], aim[1]), to) * 0.5)) * smooth(3, 20, away) * e * smooth(4, 8, this.idle) * Math.min(1, shore.aspect / 1.6);
+    const lean = this.hands ? 0 : (1 - wide) * Math.max(-0.2, Math.min(0.2, near(Math.atan2(aim[0], aim[1]), to) * 0.5)) * smooth(3, 20, away) * e * smooth(4, 8, this.idle) * Math.min(1, shore.aspect / 1.6);
     this.lean = (this.lean || 0) + (lean - (this.lean || 0)) * (1 - Math.exp(-dt * 0.9));
     const yaw = Math.atan2(aim[0], aim[1]) + this.lean, pitch = Math.asin(aim[2] / d), w = smooth(0, 0.5, e);
     const cam = {
-      eye, yaw: near(0, yaw) * w, pitch: pitch * w, t: shore.t + (0.52 - shore.t) * w, shift: shore.horizon * (1 - w) + 0.1 * w,
+      eye, yaw: near(0, yaw) * w, pitch: pitch * w, t: shore.t + (0.52 + (this.calm ? 0 : 0.06 * this.rush) - shore.t) * w, shift: shore.horizon * (1 - w) + 0.1 * w,
       away: this.k, coast: this.coast, waves: this.coast,
     };
     this.measure(dt, i, pace, h);
-    this.dress(eye, colours, h, wreck, t);
+    this.dress(eye, colours, h, wreck, clock);
     return cam;
   }
 
@@ -135,6 +163,7 @@ export class Ride {
         o[a + 3 + c] = (this.fore[j + c] - 2 * p[j + c] + this.back[j + c]) / (h * h);
         o[a + 6 + c] = Math.pow(Math.max(0, from[j + c] + (to[j + c] - from[j + c]) * k), 1.85) * dim * 3.2;
       }
+      wreck?.lean?.(i, o, a + 3);
       o[a + 5] += 9.81; o[a + 9] = i;
       if (!wreck || wreck.state[i] === FLYING) return;
       const up = wreck.up(i, t), [level, , ember] = wreck.glow(i, t), fire = [4.2, 0.42, 0.07];

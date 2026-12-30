@@ -171,10 +171,11 @@ float facing(vec3 n, vec3 p, float a) {
 }
 void main() {
   vec3 now = place(uBeta.x, uMove.x, uMove.y, max(uTurn.x, 0.)), was = place(uBeta.y, uMove.z, uMove.w, max(uTurn.y, 0.));
-  // aFall: where a crashed drone is, and 1 + how brightly it burns; 0 for everyone still flying.
+  // aFall: where a crashed drone is, and 1 + how brightly it burns; 0 for everyone on the plan,
+  // up to .25 for those who fly somewhere else, times how far they have lit up again.
   // aDrop: how far it fell during the exposure, and how much of its light is fire.
   bool fallen = aFall.w > .5;
-  if (fallen) { now = aFall.xyz; was = now - aDrop.xyz; }
+  if (aFall.w > 0.) { now = aFall.xyz; was = now - aDrop.xyz; }
   float flash = fallen ? clamp((aFall.w - 2.5) * .6, 0., 1.) : 0.;
   vec3 flip = vec3(1., 1., uFlip);
   vec4 a = project(now * flip - uEye), b = project(was * flip - uEye);
@@ -210,6 +211,7 @@ void main() {
   float gain = clamp(w * w / (uPx * uPx * uBig * uBig * 2.6), .55, 1.35);
   col = mix(col, vec3(1., .9, .72), min(star, 1.)); streak = mix(streak, 1., star);
   vC = col * uDim * uBeta.w * glint * streak * gain * mix(5.6, 5.2, uDawn) * (1. + 5. * star) * smoothstep(1., 2., length(now * flip - uEye));
+  if (aFall.w > 0. && !fallen) vC *= min(1., aFall.w * 4.);
   if (fallen) vC = mix(vC, mix(vec3(4.2, .42, .07), vec3(7., 3.9, 1.7), flash) * gain * uBeta.w, max(aDrop.w, flash)) * (aFall.w - 1.);
   vHit = flash;
 }`;

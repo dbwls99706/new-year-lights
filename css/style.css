@@ -81,6 +81,24 @@ main > #aboard { position: relative; pointer-events: none; }
 [data-ride] main > :not(#aboard) { visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s .3s; }
 [data-ride] #aboard { visibility: visible; opacity: 1; transition: opacity .9s 1.6s; }
 [data-ride] #clock { opacity: 0; }
+#yield:empty { display: none; }
+#yield { color: #ffd9a3; }
+[data-hands] #hop { display: none; }
+[data-hands] #pilot { background: rgba(6, 8, 15, .35); color: #ffd9a3; box-shadow: inset 0 0 0 1.5px rgba(255, 177, 74, .75); font-weight: 600; }
+[data-mode="chaos"] #pilot { display: none; }
+#way { position: fixed; z-index: 1; top: 44%; left: 0; padding: 0 var(--pad); display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: #ffd9a3; text-shadow: 0 0 10px #04060d; opacity: 0; pointer-events: none; transition: opacity .4s; }
+#way.on { opacity: 1; }
+#way.right { left: auto; right: 0; flex-direction: row-reverse; }
+#way.right svg { transform: scaleX(-1); }
+#sticks { position: fixed; inset: 0; z-index: 1; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .3s; }
+#sticks p { position: absolute; top: calc(100% - env(safe-area-inset-bottom) - 316px); width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 1.5px solid rgba(230, 236, 247, .34); }
+#stickL { left: 25%; } #stickR { left: 75%; }
+#sticks i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(230, 236, 247, .26); }
+#sticks .held { border-color: rgba(255, 177, 74, .8); }
+#sticks .held i { background: rgba(255, 177, 74, .75); }
+#sticks span { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; font-size: 13px; color: var(--moon); text-shadow: 0 0 8px #04060d; }
+#sticks .held span { opacity: 0; }
+@media (pointer: coarse) { [data-hands] #sticks { visibility: visible; opacity: 1; } }
 #clock { transition: opacity .6s; }
 #sky { touch-action: none; }
 #gift { text-align: center; position: relative; }

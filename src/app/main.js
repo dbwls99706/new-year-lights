@@ -10,6 +10,8 @@ import { Demo } from './demo.js';
 import { Lab, save } from './lab.js';
 import { Ride, projector } from './ride.js';
 import { AFLOAT, Crash, FLYING } from './crash.js';
+import { Controls, speedFor, steers } from './controls.js';
+import { FAST, Flock, GENTLE } from './flock.js';
 import { decodeWish, wishLink } from './share.js';
 import { lang, setFleet, setLang, t } from './i18n.js';
 
@@ -35,7 +37,8 @@ let target = nextYear();
 const justBegun = () => clockNow() - yearStart(target - 1) < 31 * 864e5;
 const firstFleet = justBegun() ? target - 1 : target;
 
-const planner = new Planner(), player = new Player(), sound = new Sound(), ride = new Ride({ calm });
+const planner = new Planner(), player = new Player(), sound = new Sound(), ride = new Ride({ calm }), controls = new Controls();
+let flock = null; // while someone flies by hand, and until everyone is back in place
 // Seen from inside, the same flight is slower: close to the speed of the real thing.
 const ABOARD = { live: 0.3, show: 0.42, chaos: 0.34 };
 let pace = 1, cam = null, hover = -1;
@@ -104,8 +107,13 @@ function loadFlight(r, rate, prevAct, head = 0) {
   const T = r.flight ? r.flight.duration : 0, segments = [];
   if (r.flight) segments.push({ kind: r.flight.drift ? 'drift' : 'fly', act: 0, t0: 0, t1: T });
   segments.push({ kind: 'hold', act: 0, t0: T, t1: T + 1e9 });
-  player.load({ fleet: r.fleet, from: r.from, prevAct, acts: [r.act], flights: [r.flight], segments, duration: T + 1e9 }, rate, head);
+  player.load({ fleet: r.fleet, from: r.from, prevAct, acts: [r.act], flights: [r.flight], segments, duration: T + 1e9 }, rate, head); carry();
   sweepAt = now + T / rate; clockKeys = null; cues = [];
+}
+/** Whoever has left the plan stays out when it changes. */
+function carry() {
+  if (!flock) return;
+  if (flock.n === player.show.fleet.n) flock.follow(player.show, player.t); else { flock = null; handOver(false); }
 }
 const lastAct = () => player.show?.acts.at(-1) || null;
 const landed = async () => { while (player.show && (pending || player.flying || (player.show.wreck && !player.show.wreck.settled))) await wait(30); };
@@ -133,7 +141,7 @@ async function pump() {
       if (fleet.n !== fleetN) await wait((await raise(fleet)) ? 900 : 250);
       const step = await w.step();
       if (want !== w) continue;
-      if (w.random) await landed();
+      if (w.random) { await landed(); while (flock) await wait(30); }
       const ok = step && await takeOver((state) => planner.ask({ cmd: 'fly', fleet, view: renderer.view, step, state, random: w.random }), w.rate || LIVE_RATE,
         (r, prevAct, head) => { loadFlight({ ...r, fleet }, w.rate || LIVE_RATE, prevAct, head); flown = w.key; w.onFly?.(r); });
       if (!ok && want === w) flown = w.key;
@@ -172,7 +180,7 @@ async function tour() {
     const tourOrder = pads ? ['wish', 'animal', 'sun', 'year'] : ['animal', 'sun', 'year', 'wish'];
     for (let k = 0; ride.on && mode === 'live'; k++) {
       await landed();
-      for (let i = 0; i < (pads && k === 0 ? 7 : lastAct()?.id === 'sun' ? 80 : 34) && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
+      for (let i = 0; i < (ride.hands ? 150 : pads && k === 0 ? 7 : lastAct()?.id === 'sun' ? 80 : 34) && ride.on && mode === 'live'; i++) await wait(100); // hang there a moment and look round
       if (!ride.on || mode !== 'live') break;
       const steps = await stepsFor(greeted(), text());
       if (!steps) break;
@@ -200,14 +208,75 @@ function board(i = -1) {
   const first = !ride.on;
   if (first) { tourHour = REST_HOUR; settled = false; before = null; slow = frames = 0; }
   ride.board(i); body.dataset.ride = ''; hover = -1;
+  if (ride.hands) flock.take(i);
   $('wish').blur();
-  say(t('aboard', { n: i + 1 })); put($('seat'), t('aboard', { n: i + 1 }));
+  seated(); say($('seat').textContent);
   if (first && mode === 'live') tour();
 }
 function alight() {
   if (!ride.on) return;
+  handOver(false);
   ride.leave(); delete body.dataset.ride;
   if (mode === 'live') { flown = ''; rest(); }
+}
+
+// ---------------------------------------------------------- flying by hand
+
+function seated() {
+  put($('seat'), t(ride.hands ? 'flying' : 'aboard', { n: ride.index + 1 }));
+  put($('how'), t(!ride.hands ? 'lookRound' : coarse() ? 'thumbs' : 'keyboard'));
+  put($('yield'), !ride.hands ? '' : flock.total ? `${t('hits', { n: flock.total })}. ${t('yield')}` : t('yield'));
+  put($('pilot'), t(ride.hands ? 'autopilot' : 'pilot'));
+}
+const coarse = () => matchMedia('(pointer: coarse)').matches;
+const canSteer = () => ride.on && !document.querySelector('dialog[open]') && ['live', 'show'].includes(mode) && (!player.show.wreck || player.show.wreck.loose);
+
+/** Takes the drone out of the programme, or gives it back. */
+function handOver(on) {
+  if (on === ride.hands || (on && !canSteer())) return;
+  controls.reset(); thumbs(); ride.grab(on);
+  if (on) { flock ||= new Flock(player.show, Math.min(player.t, player.show.duration), { calm }); flock.take(ride.index); } else flock?.release();
+  body.toggleAttribute('data-hands', on); document.activeElement?.blur?.();
+  if (ride.on) { seated(); say($('seat').textContent); }
+}
+
+/** Passes on what the pilot wants, once a frame. */
+let knocked = 0;
+function steering(dt) {
+  if (!ride.on) return;
+  if (!ride.hands) { if (controls.grabbed) handOver(true); return; }
+  const c = controls.read();
+  flock.shore = ride.coast || flock.shore;
+  if (ride.leaving) flock.since = flock.t;
+  flock.want = ride.steer(dt, c, (m) => speedFor(m, GENTLE, FAST));
+  if (flock.total !== knocked) { if (flock.total > knocked && !flock.flown && !calm) navigator.vibrate?.(90); knocked = flock.total; if (flock.flown) seated(); }
+}
+
+/** Points back to the swarm once it is out of sight. */
+let lost = false;
+function wayBack() {
+  const el = $('way'), c = ride.crowd;
+  let show = false;
+  if (ride.hands && cam && c) {
+    const away = Math.hypot(c[0], c[1], ride.above), sky = $('sky'), W = sky.clientWidth, H = sky.clientHeight, p = ride.at(ride.index);
+    const q = projector(cam, renderer.view.aspect, W, H)(p[0] + c[0], p[1] + c[1], p[2] + ride.above), seen = q && q[0] > 0 && q[0] < W && q[1] > 0 && q[1] < H;
+    show = !seen && away > (lost ? 30 : 38);
+    if (show) {
+      const right = (c[0] - cam.eye[0] + p[0]) * Math.cos(cam.yaw) - (c[1] - cam.eye[1] + p[1]) * Math.sin(cam.yaw) >= 0;
+      el.classList.toggle('right', right); put(el.lastElementChild, t('swarm', { n: Math.round(away / 5) * 5 }));
+    }
+  }
+  if (show !== lost) { lost = show; el.classList.toggle('on', show); }
+}
+
+/** Shows where the thumbs are. */
+function thumbs() {
+  controls.sticks.forEach((s, i) => {
+    const el = $(i ? 'stickR' : 'stickL');
+    el.classList.toggle('held', !!s);
+    el.style.left = s ? `${s.x}px` : ''; el.style.top = s ? `${s.y}px` : '';
+    el.firstElementChild.style.transform = s ? `translate(${s.dx * 38}px, ${s.dy * 38}px)` : '';
+  });
 }
 
 // ------------------------------------------------------- one more every year
@@ -308,7 +377,7 @@ function open(r, steps, fleet, prevAct, head = 0, firstSeconds = 0) {
     segments: [{ kind: r.flight.drift ? 'drift' : 'fly', act: 0, t0: 0, t1: T, rate: firstSeconds ? T / firstSeconds : 0 }, { kind: 'hold', act: 0, t0: T, t1: T + r.act.hold }],
   };
   if (renderer.year !== steps.year) renderer.setNight(steps.year);
-  player.load(show, SHOW_RATE, head); want = null; flown = '';
+  player.load(show, SHOW_RATE, head); carry(); want = null; flown = '';
   if (mode !== 'show') setMode('show');
   schedule();
   if (!show.open) return;
@@ -447,14 +516,15 @@ function chaos() {
 /** Sees to whatever has just hit something: the tally, and whoever was on board. */
 let sunk = 0;
 function aftermath(dt, w) {
-  w.advance(player.t);
-  if (mode === 'chaos') {
+  w.advance(player.t, dt);
+  if (w === flock && flock.idle) { flock = null; player.show.wreck = null; knocked = 0; }
+  if (mode === 'chaos' && !w.loose) {
     put($('verdict'), t('hits', { n: w.down }));
     if (w.over) { put($('chain'), t('chain', { n: w.chained })); if (!('over' in body.dataset)) { body.dataset.over = ''; say(`${$('verdict').textContent}. ${$('chain').textContent}`); } }
   }
   if (!ride.on) { sunk = 0; return; }
   const state = w.state[ride.index];
-  if (state !== FLYING) { put($('seat'), t('fell')); say(t('fell')); }
+  if (state !== FLYING) { put($('seat'), t('fell')); say(t('fell')); if (ride.hands) put($('yield'), t('hits', { n: w.total })); }
   sunk = state === AFLOAT ? sunk + dt : 0;
   if (sunk > 1.9) { sunk = 0; board(); } // fished out, and up to one that still flies
 }
@@ -500,6 +570,7 @@ function advance(dt) {
   if (player.show) {
     pace += ((ride.on ? ABOARD[mode] ?? 1 : 1) - pace) * (1 - Math.exp(-dt * 1.6));
     player.t = player.after(dt * pace);
+    steering(dt);
     if (player.show.wreck) aftermath(dt, player.show.wreck);
     if (pending && player.show !== pending.show) pending = null;
     if (pending && player.t >= pending.at) { const p = pending; pending = null; p.go((player.t - p.at) / player.rate); }
@@ -535,7 +606,7 @@ function draw(dt = 0) {
   let effort = 0; // how hard the propellers work
   if (player.show) {
     const f = player.frame(), v = renderer.view, D = f.distance, half = v.t * v.aspect * D, w = player.show.wreck;
-    if (w) { w.fill(player.t, 0.024 * player.rate * pace); s.debris = Object.assign(w.debris, { clock: player.t }); }
+    if (w) { const at = w.at(player.t); w.fill(at, 0.024 * (w.loose ? 1 : player.rate * pace)); s.debris = Object.assign(w.debris, { clock: at }); }
     renderer.bind(f.data);
     const n = f.data.to.length / 3, x = (now - sweepAt) / 1.7;
     const dawn = Math.min(1, Math.max(0, (hour - SUNRISE - 0.02) / 0.17));
@@ -575,6 +646,7 @@ function aboard(dt, s, f, v) {
   if (!cam) { cam = { eye: [s.sway, -s.distance, 7], yaw: 0, pitch: 0, t: v.t, shift: v.horizon }; return; }
   const e = ride.k * ride.k * Math.exp(-(((ride.reach || 0) / 60) ** 2)); // lamps this close would dazzle
   Object.assign(s, { cam, bodies: ride.bodies, dim: s.dim * (1 - 0.45 * e), glow: 1 });
+  wayBack();
   if (!ride.on) return;
   put($('height'), `${ride.stats.height.toFixed(0)} m`); put($('pace'), `${ride.stats.speed.toFixed(1)} m/s`); put($('beside'), `${ride.stats.nearest.toFixed(2)} m`);
 }
@@ -613,6 +685,7 @@ function words() {
   put($('rate'), t('speed', { n: SHOW_RATE })); $('rate').hidden = mode !== 'show';
   $('meter').style.display = mode === 'chaos' ? 'none' : '';
   if (mode === 'lab') { put($('skip'), t('back')); $('skip').classList.remove('lit'); }
+  if (ride.on) seated(); else put($('pilot'), t('pilot'));
   $('fly').firstElementChild.textContent = t(mode === 'plan' ? 'planning' : 'fly');
   $('sound').querySelector('span').textContent = t(sound.on ? 'soundOn' : 'soundOff'); $('sound').setAttribute('aria-label', t('sound'));
   for (const id of ['share', 'post']) $(id).textContent = t(byHand() ? 'send' : 'copy');
@@ -710,10 +783,17 @@ function wire() {
   $('chaos').addEventListener('click', chaos);
   chooseLang.after = () => { lab.labels(); lab.facts(); if (mode === 'live' && !typed()) { shown = countdown(); rest(); } };
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && ride.on && !document.querySelector('dialog[open]')) { alight(); return; }
+    if (e.key === 'Escape' && ride.on && !document.querySelector('dialog[open]')) { if (ride.hands) handOver(false); else alight(); return; }
+    if (ride.on && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, dialog')) {
+      if (steers(e.code) && !(e.code === 'Space' && e.target.closest?.('button'))) { e.preventDefault(); if (!ride.hands) handOver(true); }
+      if (ride.hands) controls.key(e.code, true, e.shiftKey);
+    }
     if (e.key === 'Escape' && (mode === 'lab' || mode === 'chaos') && !document.querySelector('dialog[open]')) home(); });
 
   $('board').addEventListener('click', () => board()); $('climb').addEventListener('click', () => board());
+  addEventListener('keyup', (e) => controls.key(e.code, false, e.shiftKey));
+  addEventListener('blur', () => { controls.reset(); thumbs(); });
+  $('pilot').addEventListener('click', () => handOver(!ride.hands));
   $('hop').addEventListener('click', () => board()); $('alight').addEventListener('click', alight);
   seatBelts($('sky'));
 
@@ -738,19 +818,21 @@ function seatBelts(sky) {
     const pos = ride.active ? ride.now : ride.read(player.show, Math.min(player.t, player.show.duration));
     return ride.pick(pos, projector(cam, renderer.view.aspect, sky.clientWidth, sky.clientHeight), x, y, within);
   };
-  sky.addEventListener('pointerdown', (e) => { sky.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; spread = 0; });
+  sky.addEventListener('pointerdown', (e) => { sky.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; spread = 0; if (ride.hands && e.pointerType !== 'mouse' && controls.touch(e.pointerId, e.clientX, e.clientY, sky.clientWidth) >= 0) thumbs(); });
   sky.addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId);
     if (!f) { if (e.pointerType === 'mouse') { hover = !ride.active && mode === 'live' && !counting && !joining ? under(e.clientX, e.clientY, 16) : -1; sky.style.cursor = hover >= 0 ? 'pointer' : ride.on ? 'grab' : ''; } return; }
     const dx = e.clientX - f[0], dy = e.clientY - f[1];
     fingers.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
     if (!ride.on) return;
+    if (ride.hands && e.pointerType !== 'mouse') { if (controls.drag(e.pointerId, e.clientX, e.clientY) >= 0) thumbs(); return; }
     if (fingers.size === 2) {
       const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (spread) ride.pull(spread / d); spread = d;
     } else ride.look(dx * 0.0052, dy * 0.0046);
   });
   const up = (e) => {
+    if (controls.lift(e.pointerId) >= 0) thumbs();
     if (!fingers.delete(e.pointerId) || e.type === 'pointercancel' || moved > 9 || fingers.size) return;
     const i = under(e.clientX, e.clientY, e.pointerType === 'mouse' ? 18 : 30);
     if (i >= 0 && i !== ride.index) board(i);
