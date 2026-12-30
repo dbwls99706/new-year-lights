@@ -143,8 +143,8 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
   #sound span { display: none; }
 }
 @media (max-width: 380px) { #meter { gap: 0 11px; font-size: 13.5px; } #meter svg { flex: 0 0 100%; } }
-@media (max-height: 600px) and (max-width: 640px) {
-  #compose::before { content: ""; position: absolute; z-index: -1; inset: -34px 0 0; background: linear-gradient(to top, var(--rock) 78%, transparent); }
+@media (max-height: 600px) and (orientation: portrait) {
+  #compose::before { content: ""; position: absolute; z-index: -1; inset: -34px calc(50% - 50vw) -40px; background: linear-gradient(to top, var(--rock) 78%, transparent); }
 }
 @media (max-height: 520px) { #gift .hint, #lead, #done .note { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
