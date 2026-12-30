@@ -8,7 +8,7 @@ test('a wish survives the trip through a link', () => {
 });
 
 test('links are url-safe and keep the page address', () => {
-  assert.match(wishLink({ wish: '새해???>>>', from: '~~' }, 'https://x.io/2027-lights/#old'), /^https:\/\/x\.io\/2027-lights\/#w=[A-Za-z0-9_-]+$/);
+  assert.match(wishLink({ wish: '새해???>>>', from: '~~' }, 'https://x.io/new-year-lights/#old'), /^https:\/\/x\.io\/new-year-lights\/#w=[A-Za-z0-9_-]+$/);
 });
 
 test('broken or hostile links are ignored, long ones are cut', () => {

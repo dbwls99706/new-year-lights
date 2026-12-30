@@ -240,8 +240,7 @@ async function stepsFor(year, text, { event = false, fresh = false } = {}) {
   if (!m) return null;
   const steps = newYearSteps({ year, masks: { before, year: now27, wish: m }, fresh });
   if (event) steps[0] = { ...steps[0], hold: 30 };
-  steps.year = year;
-  return steps;
+  return Object.assign(steps, { year, all: steps });
 }
 
 /** Starts a programme whose first flight is planned; the rest follows shortly. */
@@ -289,8 +288,8 @@ let leaving = false;
 async function leaveFor(id) {
   if (leaving) return;
   leaving = true;
-  const all = player.show.steps, k = all.findIndex((s) => s.id === id), steps = all.slice(k);
-  steps.year = all.year;
+  const { all, year } = player.show.steps, steps = all.slice(all.findIndex((s) => s.id === id)); // the whole night, even after a skip
+  Object.assign(steps, { year, all });
   try { await perform(steps); } finally { leaving = false; }
 }
 
